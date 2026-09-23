@@ -1,0 +1,46 @@
+name: Deploy
+
+# A merged PR is a push to main too, so this covers both.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deploys at once; a newer push waits for the current one.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, home]
+    env:
+      # .env lives on the server, outside the workspace: checkout wipes
+      # untracked files. The same goes for data/ and backups/ — .env must point
+      # HOST_DATA_DIR / HOST_BACKUP_DIR outside the workspace.
+      ENV_DIR: ${{ vars.ENV_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bring in env file
+        run: |
+          dir="${ENV_DIR:-$HOME/finance-env}"
+          cp "$dir/.env" .env
+          for v in HOST_DATA_DIR HOST_BACKUP_DIR; do
+            grep -qE "^$v=/" .env || { echo "::error::$v must be an absolute path outside the workspace in $dir/.env"; exit 1; }
+          done
+
+      - name: Build
+        run: docker compose build
+
+      # --wait blocks until the container's own healthcheck (server healthcheck → /healthz) passes.
+      - name: Start
+        run: docker compose up -d --remove-orphans --wait --wait-timeout 90
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=100 finance
+
+      - name: Prune old images
+        if: always()
+        run: docker image prune -f
