@@ -18,3 +18,6 @@ formatters:
   settings:
     gofumpt:
       module-path: finance
+  exclusions:
+    paths:
+      - internal/views/components/templui/
