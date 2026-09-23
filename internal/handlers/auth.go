@@ -17,10 +17,10 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	username := auth.NormalizeUsername(r.PostFormValue("username"))
 	password := r.PostFormValue("password")
 	ip := auth.ClientIP(r)
-	keys := []string{"ip:" + ip, "user:" + username}
+	ipKey, userKey := "ip:"+ip, "user:"+username
 	data := pages.LoginData{Username: username, AllowRegistration: h.Cfg.AllowRegistration}
 
-	if !h.Limiter.Allowed(keys...) {
+	if !h.IPLimiter.Allowed(ipKey) || !h.UserLimiter.Allowed(userKey) {
 		h.Log.Warn("login rate limited", "username", username, "ip", ip)
 		data.Error = "Забагато невдалих спроб. Спробуйте через 15 хвилин."
 		h.render(w, r, http.StatusTooManyRequests, pages.Login(data))
@@ -28,7 +28,8 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	u, err := auth.Authenticate(r.Context(), h.DB, username, password, h.Params)
 	if errors.Is(err, auth.ErrBadCredentials) {
-		h.Limiter.Fail(keys...)
+		h.IPLimiter.Fail(ipKey)
+		h.UserLimiter.Fail(userKey)
 		h.Log.Warn("login failed", "username", username, "ip", ip)
 		data.Error = err.Error()
 		h.render(w, r, http.StatusUnauthorized, pages.Login(data))
@@ -38,7 +39,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, err)
 		return
 	}
-	h.Limiter.Reset(keys[1])
+	h.UserLimiter.Reset(userKey)
 	if err := h.startSession(w, r, u.ID); err != nil {
 		h.serverError(w, r, err)
 		return

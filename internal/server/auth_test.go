@@ -58,8 +58,8 @@ func TestAuthFlow(t *testing.T) {
 			}
 
 			// register: validation errors
-			resp, body := post(t, c, u+"/register", url.Values{"username": {"ab"}, "password": {"short"}, "confirm": {"x"}})
-			if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "12") {
+			resp, body := post(t, c, u+"/register", url.Values{"username": {" "}, "password": {""}, "confirm": {""}})
+			if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "введіть") {
 				t.Fatalf("register validation: %d", resp.StatusCode)
 			}
 			resp, _ = post(t, c, u+"/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw + "x"}})
@@ -117,6 +117,20 @@ func TestLoginRateLimit(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests || !strings.Contains(body, "Забагато") {
 		t.Fatalf("expected 429, got %d", resp.StatusCode)
 	}
+}
+
+// Both users share one IP (tunnel without X-Forwarded-For): one person's typos
+// block their username, not the other user.
+func TestRateLimitSharedIP(t *testing.T) {
+	srv := newTestServer(t, "", map[string]string{"APP_ENV": "development"})
+	c := browser(t)
+	post(t, c, srv.URL+"/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw}})
+	post(t, c, srv.URL+"/logout", nil)
+	for range 6 {
+		post(t, c, srv.URL+"/login", url.Values{"username": {"bob"}, "password": {"wrong password!!"}})
+	}
+	resp, _ := post(t, c, srv.URL+"/login", url.Values{"username": {"alice"}, "password": {pw}})
+	expectRedirect(t, resp, "/")
 }
 
 func TestRegistrationDisabled(t *testing.T) {

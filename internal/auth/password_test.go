@@ -37,14 +37,16 @@ func TestPasswordHashVerify(t *testing.T) {
 }
 
 func TestValidatePassword(t *testing.T) {
-	if ValidatePassword(strings.Repeat("a", 11)) == nil {
-		t.Error("11 chars accepted")
+	if ValidatePassword("") == nil {
+		t.Error("empty password accepted")
 	}
-	if ValidatePassword(strings.Repeat("ї", 12)) != nil {
-		t.Error("12 cyrillic chars rejected")
+	for _, ok := range []string{"1", "a b", "ї!@#$%^&*()"} {
+		if ValidatePassword(ok) != nil {
+			t.Errorf("%q rejected — any non-empty password is allowed", ok)
+		}
 	}
-	if ValidatePassword(strings.Repeat("a", 129)) == nil {
-		t.Error("129 chars accepted")
+	if ValidatePassword(strings.Repeat("a", MaxInputLen+1)) == nil {
+		t.Error("oversized password accepted")
 	}
 }
 

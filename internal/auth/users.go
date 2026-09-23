@@ -6,12 +6,10 @@ import (
 	"errors"
 	"strings"
 	"sync"
-	"unicode"
-	"unicode/utf8"
 )
 
 var (
-	ErrUsername     = errors.New("ім'я користувача: 3–32 символи, літери, цифри, «.», «_» або «-»")
+	ErrUsername     = errors.New("введіть ім'я користувача")
 	ErrUsernameTake = errors.New("таке ім'я вже зайняте")
 )
 
@@ -19,14 +17,10 @@ var (
 // Cyrillic names would otherwise be case-sensitive.
 func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
+// ValidateUsername: anything non-empty (after trimming).
 func ValidateUsername(s string) error {
-	if n := utf8.RuneCountInString(s); n < 3 || n > 32 {
+	if s == "" || len(s) > MaxInputLen {
 		return ErrUsername
-	}
-	for _, r := range s {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("._-", r) {
-			return ErrUsername
-		}
 	}
 	return nil
 }
@@ -73,7 +67,7 @@ func dummyHash(p Params) string {
 // Authenticate checks credentials and transparently upgrades outdated hashes.
 func Authenticate(ctx context.Context, db *sql.DB, username, password string, p Params) (*User, error) {
 	username = NormalizeUsername(username)
-	if len(password) > MaxPasswordLen*4 { // bytes; cheap guard before hashing
+	if len(password) > MaxInputLen { // cheap guard before hashing
 		return nil, ErrBadCredentials
 	}
 	var u User
