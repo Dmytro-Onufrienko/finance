@@ -1,0 +1,9 @@
+{
+  "tailwindCSS.includeLanguages": { "templ": "html" },
+  "tailwindCSS.experimental.configFile": "web/css/app.css",
+  "tailwindCSS.classFunctions": ["TwMerge"],
+  "emmet.includeLanguages": { "templ": "html" },
+  "[templ]": { "editor.defaultFormatter": "a-h.templ" },
+  "typescript.experimental.useTsgo": true,
+  "go.lintTool": "golangci-lint"
+}

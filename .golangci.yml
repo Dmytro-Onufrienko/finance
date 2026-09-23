@@ -1,0 +1,20 @@
+version: "2"
+linters:
+  enable:
+    - gosec
+    - staticcheck
+    - errcheck
+    - govet
+  exclusions:
+    generated: lax
+    rules:
+      - path: _test\.go
+        linters: [gosec, errcheck]
+      - path: internal/views/components/templui/
+        linters: [gosec, errcheck, staticcheck]
+formatters:
+  enable:
+    - gofumpt
+  settings:
+    gofumpt:
+      module-path: finance
