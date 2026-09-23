@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"finance/internal/auth"
 	"finance/internal/config"
 	"finance/internal/db"
 )
@@ -40,7 +41,11 @@ func newTestServer(t *testing.T, base string, env map[string]string) *httptest.S
 		"css/app.css.gz": {Data: []byte("gz")},
 		"js/app.js":      {Data: []byte("console.log(1)")},
 	}
-	h, err := New(Deps{Cfg: cfg, DB: d, Log: slog.New(slog.DiscardHandler), Static: static})
+	sessions := &auth.Sessions{DB: d, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
+	h, err := New(Deps{
+		Cfg: cfg, DB: d, Log: slog.New(slog.DiscardHandler), Static: static, Sessions: sessions,
+		Params: auth.Params{Memory: 1024, Time: 1, Threads: 1},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

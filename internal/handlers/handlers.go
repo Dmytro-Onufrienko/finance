@@ -6,15 +6,20 @@ import (
 	"log/slog"
 	"net/http"
 
+	"finance/internal/auth"
 	"finance/internal/config"
 
 	"github.com/a-h/templ"
 )
 
 type Handlers struct {
-	Cfg *config.Config
-	DB  *sql.DB
-	Log *slog.Logger
+	Cfg      *config.Config
+	DB       *sql.DB
+	Log      *slog.Logger
+	Sessions *auth.Sessions
+	Limiter  *auth.Limiter
+	Cookie   auth.Cookie
+	Params   auth.Params
 }
 
 // render writes a templ component as HTML with the given status.
@@ -26,5 +31,17 @@ func (h *Handlers) render(w http.ResponseWriter, r *http.Request, status int, c 
 	}
 }
 
-// usernameFrom is a placeholder until auth lands (stage 4).
-func usernameFrom(*http.Request) string { return "гість" }
+func (h *Handlers) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	h.Log.Error("handler", "path", r.URL.Path, "err", err)
+	http.Error(w, "Внутрішня помилка сервера", http.StatusInternalServerError)
+}
+
+// startSession creates a fresh session and sets the cookie.
+func (h *Handlers) startSession(w http.ResponseWriter, r *http.Request, userID int64) error {
+	token, err := h.Sessions.Create(r.Context(), userID, auth.ClientIP(r), r.UserAgent())
+	if err != nil {
+		return err
+	}
+	h.Cookie.Set(w, token, h.Sessions.TTL)
+	return nil
+}

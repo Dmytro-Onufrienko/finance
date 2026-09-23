@@ -1,0 +1,42 @@
+package pages
+
+// Temporary self-registration page — see handlers/register.go.
+
+import (
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+	"finance/internal/views/layouts"
+)
+
+type RegisterData struct {
+	Username string
+	Errors   map[string]string // field → message; "form" for general errors
+}
+
+templ Register(d RegisterData) {
+	@layouts.Auth("Реєстрація", "Створіть обліковий запис") {
+		<form method="post" action={ views.URL(ctx, "/register") } class="space-y-4" novalidate>
+			if d.Errors["form"] != "" {
+				@ui.Alert(ui.AlertError, "") {
+					{ d.Errors["form"] }
+				}
+			}
+			@ui.FormField(ui.FormFieldProps{For: "username", Label: "Ім'я користувача", Hint: "3–32 символи: літери, цифри, «.», «_», «-»", Error: d.Errors["username"]}) {
+				@ui.Input(ui.InputProps{ID: "username", Name: "username", Value: d.Username, Autocomplete: "username", Required: true, HasError: d.Errors["username"] != "", Attrs: templ.Attributes{"autocapitalize": "none"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "password", Label: "Пароль", Hint: "Щонайменше 12 символів", Error: d.Errors["password"]}) {
+				@ui.PasswordInput(ui.InputProps{ID: "password", Name: "password", Autocomplete: "new-password", Required: true, HasError: d.Errors["password"] != ""})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "confirm", Label: "Підтвердження пароля", Error: d.Errors["confirm"]}) {
+				@ui.PasswordInput(ui.InputProps{ID: "confirm", Name: "confirm", Autocomplete: "new-password", Required: true, HasError: d.Errors["confirm"] != ""})
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", FullWidth: true, Size: ui.SizeLg}) {
+				Зареєструватися
+			}
+		</form>
+		<p class="mt-6 text-center text-sm text-text-muted">
+			Вже є акаунт?
+			<a href={ views.URL(ctx, "/login") } class="font-medium text-primary hover:underline">Увійти</a>
+		</p>
+	}
+}

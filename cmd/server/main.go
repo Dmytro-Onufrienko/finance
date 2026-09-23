@@ -2,6 +2,7 @@
 //
 //	server               start HTTP server (default)
 //	server healthcheck   GET {base}/healthz on the local server; exit 0 if healthy
+//	server create-user --username NAME   create a user (password prompted, no echo)
 package main
 
 import (
@@ -19,6 +20,7 @@ import (
 	_ "time/tzdata" // distroless has no zoneinfo; embed it for Europe/Kyiv
 
 	"finance"
+	"finance/internal/auth"
 	"finance/internal/config"
 	"finance/internal/db"
 	"finance/internal/server"
@@ -47,8 +49,10 @@ func main() {
 		err = serve(cfg, log)
 	case "healthcheck":
 		err = healthcheck(cfg)
+	case "create-user":
+		err = createUser(cfg, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (serve | healthcheck)", cmd)
+		err = fmt.Errorf("unknown command %q (serve | healthcheck | create-user)", cmd)
 	}
 	if err != nil {
 		log.Error(cmd, "err", err)
@@ -77,7 +81,16 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static})
+	sessions := &auth.Sessions{DB: database, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
+	go every(ctx, time.Hour, func() {
+		if n, err := sessions.Cleanup(ctx); err != nil {
+			log.Error("session cleanup", "err", err)
+		} else if n > 0 {
+			log.Info("session cleanup", "removed", n)
+		}
+	})
+
+	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static, Sessions: sessions})
 	if err != nil {
 		return err
 	}
@@ -107,6 +120,20 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// every runs fn now and then every interval until ctx is done.
+func every(ctx context.Context, interval time.Duration, fn func()) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		fn()
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func healthcheck(cfg *config.Config) error {
