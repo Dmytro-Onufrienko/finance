@@ -29,12 +29,12 @@ func (h *Handlers) register(w http.ResponseWriter, r *http.Request) {
 	data := pages.RegisterData{Username: auth.NormalizeUsername(r.PostFormValue("username")), Errors: map[string]string{}}
 	password, confirm := r.PostFormValue("password"), r.PostFormValue("confirm")
 
-	if !h.Limiter.Allowed(key) {
+	if !h.IPLimiter.Allowed(key) {
 		data.Errors["form"] = "Забагато спроб. Спробуйте пізніше."
 		h.render(w, r, http.StatusTooManyRequests, pages.Register(data))
 		return
 	}
-	h.Limiter.Fail(key) // every attempt counts: each one costs a password hash
+	h.IPLimiter.Fail(key) // every attempt counts: each one costs a password hash
 
 	if err := auth.ValidateUsername(data.Username); err != nil {
 		data.Errors["username"] = err.Error()

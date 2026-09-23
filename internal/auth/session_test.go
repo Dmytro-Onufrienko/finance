@@ -108,10 +108,14 @@ func TestAuthenticate(t *testing.T) {
 	if _, rehash, _ := VerifyPassword("correct horse battery", h, stronger); rehash {
 		t.Fatal("hash was not upgraded")
 	}
-	if _, err := CreateUser(ctx, s.DB, "алісa", "short", fast); err == nil {
-		t.Fatal("short password accepted")
+	// no content rules: any non-empty username/password
+	if _, err := CreateUser(ctx, s.DB, "Dmytro O. @home", "1!", fast); err != nil {
+		t.Fatal("free-form credentials rejected:", err)
 	}
-	if _, err := CreateUser(ctx, s.DB, "a b", "correct horse battery", fast); !errors.Is(err, ErrUsername) {
-		t.Fatal("space in username accepted")
+	if _, err := Authenticate(ctx, s.DB, "dmytro o. @HOME", "1!", fast); err != nil {
+		t.Fatal("login with free-form credentials failed:", err)
+	}
+	if _, err := CreateUser(ctx, s.DB, "  ", "x", fast); !errors.Is(err, ErrUsername) {
+		t.Fatal("blank username accepted")
 	}
 }

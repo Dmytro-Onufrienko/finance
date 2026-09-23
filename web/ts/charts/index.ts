@@ -43,7 +43,7 @@ function buildOptions(kind: Kind, d: ChartData): echarts.EChartsCoreOption {
   return {
     tooltip: { ...tooltip, trigger: "axis" },
     legend: { bottom: 0, icon: "roundRect", show: d.series.length > 1 },
-    grid: { left: 8, right: 8, top: 16, bottom: d.series.length > 1 ? 36 : 8, containLabel: true },
+    grid: { left: 8, right: 8, top: 16, bottom: d.series.length > 1 ? 36 : 8 },
     xAxis: { type: "category", data: d.labels, boundaryGap: kind === "bar" },
     yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmt.format(v) } },
     series: d.series.map((s) => ({

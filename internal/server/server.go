@@ -69,7 +69,8 @@ func New(d Deps) (http.Handler, error) {
 	}
 	h := &handlers.Handlers{
 		Cfg: d.Cfg, DB: d.DB, Log: d.Log, Sessions: d.Sessions, Cookie: cookie, Params: d.Params,
-		Limiter: auth.NewLimiter(5, 15*time.Minute, 15*time.Minute),
+		IPLimiter:   auth.NewLimiter(20, 15*time.Minute, 15*time.Minute),
+		UserLimiter: auth.NewLimiter(5, 15*time.Minute, 15*time.Minute),
 	}
 	loginURL, homeURL := views.Join(d.Cfg.BasePath, "/login"), views.Join(d.Cfg.BasePath, "/")
 

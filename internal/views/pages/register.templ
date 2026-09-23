@@ -21,10 +21,10 @@ templ Register(d RegisterData) {
 					{ d.Errors["form"] }
 				}
 			}
-			@ui.FormField(ui.FormFieldProps{For: "username", Label: "Ім'я користувача", Hint: "3–32 символи: літери, цифри, «.», «_», «-»", Error: d.Errors["username"]}) {
+			@ui.FormField(ui.FormFieldProps{For: "username", Label: "Ім'я користувача", Error: d.Errors["username"]}) {
 				@ui.Input(ui.InputProps{ID: "username", Name: "username", Value: d.Username, Autocomplete: "username", Required: true, HasError: d.Errors["username"] != "", Attrs: templ.Attributes{"autocapitalize": "none"}})
 			}
-			@ui.FormField(ui.FormFieldProps{For: "password", Label: "Пароль", Hint: "Щонайменше 12 символів", Error: d.Errors["password"]}) {
+			@ui.FormField(ui.FormFieldProps{For: "password", Label: "Пароль", Error: d.Errors["password"]}) {
 				@ui.PasswordInput(ui.InputProps{ID: "password", Name: "password", Autocomplete: "new-password", Required: true, HasError: d.Errors["password"] != ""})
 			}
 			@ui.FormField(ui.FormFieldProps{For: "confirm", Label: "Підтвердження пароля", Error: d.Errors["confirm"]}) {

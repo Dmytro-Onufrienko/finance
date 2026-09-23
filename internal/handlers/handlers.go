@@ -17,9 +17,13 @@ type Handlers struct {
 	DB       *sql.DB
 	Log      *slog.Logger
 	Sessions *auth.Sessions
-	Limiter  *auth.Limiter
-	Cookie   auth.Cookie
-	Params   auth.Params
+	// Login rate limits. Per-IP is looser than per-username: behind the tunnel
+	// (or without X-Forwarded-For) both users may share one IP, and one
+	// person's typos must not lock the other out.
+	IPLimiter   *auth.Limiter
+	UserLimiter *auth.Limiter
+	Cookie      auth.Cookie
+	Params      auth.Params
 }
 
 // render writes a templ component as HTML with the given status.

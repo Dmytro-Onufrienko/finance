@@ -8,14 +8,14 @@ import (
 	"fmt"
 	"runtime/debug"
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
 
 const (
-	MinPasswordLen = 12
-	MaxPasswordLen = 128 // bounds hashing cost (DoS)
+	// MaxInputLen caps username/password length. Not a content rule — it only
+	// bounds hashing/DB work per request (DoS).
+	MaxInputLen = 1024
 )
 
 // Params are argon2id cost settings, stored in every hash (PHC string) so they
@@ -50,12 +50,12 @@ func derive(pw string, salt []byte, p Params, n uint32) []byte {
 	return argon2.IDKey([]byte(pw), salt, p.Time, p.Memory, p.Threads, n)
 }
 
-var ErrPasswordLength = fmt.Errorf("пароль має містити від %d до %d символів", MinPasswordLen, MaxPasswordLen)
+var ErrPasswordEmpty = errors.New("введіть пароль")
 
-// ValidatePassword checks only length — no other composition rules.
+// ValidatePassword: any non-empty password (two known users — no strength rules).
 func ValidatePassword(pw string) error {
-	if n := utf8.RuneCountInString(pw); n < MinPasswordLen || n > MaxPasswordLen {
-		return ErrPasswordLength
+	if pw == "" || len(pw) > MaxInputLen {
+		return ErrPasswordEmpty
 	}
 	return nil
 }
