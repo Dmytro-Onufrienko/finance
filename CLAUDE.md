@@ -50,3 +50,23 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 - `ui.Chart(id, kind, ui.ChartData)` → `<div data-chart data-options>`; `web/ts/charts` ініціалізує, робить resize (ResizeObserver), dispose перед htmx-свопом і re-init після.
 - Дані готує Go (`ui.ChartData`, значення вже у гривнях для відображення). У TS жодних фінансових розрахунків.
 - ECharts винесено в lazy-чанк (`static/js/chunks/`), вантажиться лише коли на сторінці є `[data-chart]`. Тултіп — `renderMode: "richText"` (HTML-тултіп потребує inline `style`, CSP його блокує).
+
+## Авторизація
+
+- **Серверні сесії з непрозорим токеном, без JWT/PASETO.** Токен 32 байти (`crypto/rand`), у cookie — base64url, у БД — лише SHA-256. Абсолютний TTL (`SESSION_TTL`) + idle TTL (`SESSION_IDLE_TTL`), `last_seen_at` оновлюється не частіше ніж раз на 5 хв, прибирання прострочених — щогодини. Нова сесія на кожен вхід; вихід видаляє сесію з БД.
+- Cookie: `__Secure-finance_session` (prod) / `finance_session` (dev), `HttpOnly`, `Secure` (prod), `SameSite=Strict`, `Path=<base>`, без `Domain`.
+- Паролі: argon2id, PHC-рядок, `auth.DefaultParams` (64 МиБ, t=3, p=2); при вході хеш зі застарілими параметрами перераховується. Хешування серіалізоване (1 одночасно) — кожне займає 64 МиБ, а контейнер обмежений 128 МиБ. Довжина пароля 12–128. Імена користувачів нормалізуються до нижнього регістру (SQLite NOCASE не працює для кирилиці).
+- Логін: однакова відповідь і час для «немає користувача» / «неправильний пароль» (фейкова перевірка хешу). Rate limit **in-memory** (`auth.Limiter`): 5 невдалих спроб за 15 хв по IP і по username → блок 15 хв. Обрано замість таблиці, бо 2 користувачі й один процес; рестарт скидає лічильники — прийнятно.
+- **CSRF**: `http.CrossOriginProtection` (Go 1.25+) на всіх запитах + `SameSite=Strict`. Він відхиляє state-changing запити з `Sec-Fetch-Site: cross-site/same-site` (усі сучасні браузери), а без цього заголовка — порівнює `Origin` з `Host`; origin з `APP_PUBLIC_URL` додано як довірений на випадок, якщо тунель переписує `Host`. Synchronizer-токен не потрібен.
+- Middleware: `auth.LoadUser` (користувач у context → `auth.UserFrom(ctx)`), `auth.RequireAuth` (редірект на login; для htmx — `HX-Redirect`), `auth.RedirectIfAuthed` (для login/register).
+- Користувачі без реєстрації: `server create-user --username X` (у Docker: `make create-user USERNAME=x`). Команда друкує час хешування — ним зручно підлаштувати `DefaultParams` під сервер (~200–400 мс).
+
+### Видалення реєстрації
+
+Реєстрація тимчасова й ізольована. Щоб прибрати її повністю:
+1. Видалити `internal/handlers/register.go` і `internal/views/pages/register.templ`.
+2. У `internal/server/server.go` прибрати блок `if d.Cfg.AllowRegistration { h.MountRegister(r) }`.
+3. У `internal/views/pages/login.templ` прибрати блок `if d.AllowRegistration { … }` і поле `AllowRegistration` з `LoginData` (та його заповнення в `handlers/auth.go`).
+4. Прибрати `ALLOW_REGISTRATION` з `internal/config`, `.env.example`, README; видалити `TestRegistrationDisabled` і замінити реєстрацію в `TestAuthFlow` на `auth.CreateUser`.
+
+Вимкнути без видалення коду: `ALLOW_REGISTRATION=false` (маршрути → 404, посилання зникає).

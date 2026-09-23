@@ -1,0 +1,40 @@
+package pages
+
+import (
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+	"finance/internal/views/layouts"
+)
+
+type LoginData struct {
+	Username          string
+	Error             string
+	AllowRegistration bool
+}
+
+templ Login(d LoginData) {
+	@layouts.Auth("Вхід", "Увійдіть, щоб побачити свій портфель") {
+		<form method="post" action={ views.URL(ctx, "/login") } class="space-y-4" novalidate>
+			if d.Error != "" {
+				@ui.Alert(ui.AlertError, "") {
+					{ d.Error }
+				}
+			}
+			@ui.FormField(ui.FormFieldProps{For: "username", Label: "Ім'я користувача"}) {
+				@ui.Input(ui.InputProps{ID: "username", Name: "username", Value: d.Username, Autocomplete: "username", Required: true, Attrs: templ.Attributes{"autofocus": true, "autocapitalize": "none"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "password", Label: "Пароль"}) {
+				@ui.PasswordInput(ui.InputProps{ID: "password", Name: "password", Autocomplete: "current-password", Required: true})
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", FullWidth: true, Size: ui.SizeLg}) {
+				Увійти
+			}
+		</form>
+		if d.AllowRegistration {
+			<p class="mt-6 text-center text-sm text-text-muted">
+				Немає акаунта?
+				<a href={ views.URL(ctx, "/register") } class="font-medium text-primary hover:underline">Зареєструватися</a>
+			</p>
+		}
+	}
+}

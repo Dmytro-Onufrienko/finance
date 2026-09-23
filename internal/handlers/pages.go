@@ -3,6 +3,7 @@ package handlers
 import (
 	"net/http"
 
+	"finance/internal/auth"
 	"finance/internal/views/components/ui"
 	"finance/internal/views/pages"
 )
@@ -13,7 +14,7 @@ func (h *Handlers) Dashboard(w http.ResponseWriter, r *http.Request) {
 		d := demoCharts()["bar"]
 		demo = &d
 	}
-	h.render(w, r, http.StatusOK, pages.Dashboard(usernameFrom(r), demo))
+	h.render(w, r, http.StatusOK, pages.Dashboard(auth.UserFrom(r.Context()).Username, demo))
 }
 
 // DevUI is the component showcase; the route is registered only in development.
