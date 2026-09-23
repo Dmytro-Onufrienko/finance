@@ -26,6 +26,11 @@ tools:
 	npm ci
 
 ## dev: templ watch + go run with live-reload proxy, tailwind & esbuild watchers
+dev dev-templ: export APP_ENV := development
+dev dev-templ: export DB_PATH := ./data/finance.db
+dev dev-templ: export BACKUP_DIR := ./backups
+dev dev-templ: export TRUSTED_PROXY := false
+dev dev-templ: export APP_PUBLIC_URL :=
 dev: assets
 	$(MAKE) -j3 dev-templ dev-css dev-js
 

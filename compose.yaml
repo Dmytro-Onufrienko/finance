@@ -1,0 +1,32 @@
+services:
+  finance:
+    build: .
+    image: finance:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GOMEMLIMIT: 100MiB # keep the Go heap well under mem_limit (argon2id needs 64 MiB per hash)
+    ports:
+      - "127.0.0.1:8080:8080" # only the tunnel on this host should reach it
+    volumes:
+      - ./data:/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "/server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

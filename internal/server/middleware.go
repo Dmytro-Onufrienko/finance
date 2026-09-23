@@ -46,6 +46,9 @@ func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 			if status == 0 {
 				status = http.StatusOK
 			}
+			if status == http.StatusOK && strings.HasSuffix(r.URL.Path, "/healthz") {
+				return // docker healthcheck every 30s — not worth a log line
+			}
 			level := slog.LevelInfo
 			if status >= 500 {
 				level = slog.LevelError
