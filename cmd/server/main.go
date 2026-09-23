@@ -3,10 +3,12 @@
 //	server               start HTTP server (default)
 //	server healthcheck   GET {base}/healthz on the local server; exit 0 if healthy
 //	server create-user --username NAME   create a user (password prompted, no echo)
+//	server backup-now    make a backup immediately (same rules as the daily one)
 package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,6 +23,7 @@ import (
 
 	"finance"
 	"finance/internal/auth"
+	"finance/internal/backup"
 	"finance/internal/config"
 	"finance/internal/db"
 	"finance/internal/server"
@@ -49,10 +52,12 @@ func main() {
 		err = serve(cfg, log)
 	case "healthcheck":
 		err = healthcheck(cfg)
+	case "backup-now":
+		err = backupNow(cfg, log)
 	case "create-user":
 		err = createUser(cfg, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (serve | healthcheck | create-user)", cmd)
+		err = fmt.Errorf("unknown command %q (serve | healthcheck | create-user | backup-now)", cmd)
 	}
 	if err != nil {
 		log.Error(cmd, "err", err)
@@ -90,6 +95,8 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		}
 	})
 
+	go newBackup(cfg, database, log).Schedule(ctx, cfg.BackupHour, cfg.BackupMinute)
+
 	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static, Sessions: sessions})
 	if err != nil {
 		return err
@@ -120,6 +127,27 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+func newBackup(cfg *config.Config, database *sql.DB, log *slog.Logger) *backup.Backup {
+	return &backup.Backup{
+		DB: database, Dir: cfg.BackupDir, KeepDaily: cfg.BackupKeepDaily, KeepMonthly: cfg.BackupKeepMonthly,
+		Loc: cfg.Location, Log: log,
+	}
+}
+
+func backupNow(cfg *config.Config, log *slog.Logger) error {
+	ctx := context.Background()
+	database, err := db.Open(cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+	if err := db.Migrate(ctx, database); err != nil {
+		return err
+	}
+	_, err = newBackup(cfg, database, log).Run(ctx)
+	return err
 }
 
 // every runs fn now and then every interval until ctx is done.

@@ -27,3 +27,30 @@ make create-user USERNAME=ім'я  # або зареєструватися че�
 ```sh
 ssh -R alit-home:80:127.0.0.1:8080 serveo.net
 ```
+
+## Бекапи
+
+Робить сам застосунок (горутина-планувальник, без cron):
+
+- щодня о `BACKUP_TIME` (Europe/Kyiv) — консистентна копія через `VACUUM INTO`, `PRAGMA integrity_check` на копії;
+- якщо вміст ідентичний останньому бекапу (SHA-256) — новий файл **не** створюється;
+- інакше — `BACKUP_DIR/finance-YYYY-MM-DD.db.gz` (запис у `.tmp` + fsync + rename);
+- ротація: `BACKUP_KEEP_DAILY` останніх + перший бекап кожного з `BACKUP_KEEP_MONTHLY` останніх місяців;
+- результат (створено / пропущено / помилка) — у логах.
+
+Вручну: `make backup-now` (у контейнері) або `server backup-now`.
+
+> Копіюйте папку `backups/` поза ноутбук (інший диск, хмара — напр. `rclone sync backups remote:finance-backups` за розкладом). Застосунок цього не робить.
+
+### Відновлення
+
+```sh
+docker compose stop finance
+mv data/finance.db data/finance.db.bad          # зберегти пошкоджену про всяк випадок
+rm -f data/finance.db-wal data/finance.db-shm   # WAL старої БД не має застосуватися до нової
+gunzip -c backups/finance-YYYY-MM-DD.db.gz > data/finance.db
+sudo chown 65532:65532 data/finance.db          # на Linux
+docker compose start finance
+```
+
+Процедура покрита тестом `internal/backup` (`TestRestore`) і перевірена вручну на контейнері.
