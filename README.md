@@ -53,14 +53,34 @@ make dev            # http://localhost:7331/finance/ — live reload
 - Вимкнути: `ALLOW_REGISTRATION=false` і `docker compose up -d` — `/register` віддає 404, посилання зникає.
 - Видалити код повністю: див. розділ «Видалення реєстрації» в `CLAUDE.md` (2 файли + 2 блоки).
 
-## Деплой (Docker)
+## Деплой
+
+**Автоматично:** кожен push / мерж PR у `main` → GitHub Actions (`.github/workflows/deploy.yml`) на self-hosted runner'і домашнього сервера: checkout → `docker compose build` → `docker compose up -d --wait` (чекає, поки healthcheck стане healthy) → прибирання старих образів. Вручну: вкладка Actions → Deploy → Run workflow.
+
+### Одноразове налаштування сервера
+
+1. **Runner.** Зареєструвати self-hosted runner для цього репозиторію (GitHub → Settings → Actions → Runners → New self-hosted runner) з міткою `home` — так само, як для weather-forecast. Runner на особистому акаунті прив'язаний до одного репозиторію, тож потрібен окремий (можна на тому ж сервері, в іншій папці). Користувач runner'а має бути в групі `docker`.
+2. **Env і дані — поза workspace runner'а** (`actions/checkout` видаляє все, чого немає в git, зокрема базу):
+   ```sh
+   mkdir -p ~/finance-env ~/finance-data/data ~/finance-data/backups
+   sudo chown 65532:65532 ~/finance-data/data ~/finance-data/backups   # distroless nonroot
+   cp .env.example ~/finance-env/.env   # і відредагувати
+   ```
+   У `~/finance-env/.env` обов'язково абсолютні `HOST_DATA_DIR=/home/<user>/finance-data/data` і `HOST_BACKUP_DIR=/home/<user>/finance-data/backups` — workflow без них зупиниться. Інша папка для env: змінна репозиторію `ENV_DIR` (Settings → Secrets and variables → Actions → Variables).
+3. Якщо застосунок уже запускався вручну — перенести `data/finance.db` і `backups/` у ці папки, зупинивши контейнер.
+
+Команди на сервері (контейнер завжди `finance-finance-1`):
 
 ```sh
-cp .env.example .env            # перевірити значення
-mkdir -p data backups
-sudo chown 65532:65532 data backups   # контейнер працює як distroless nonroot (uid 65532)
-docker compose up -d --build
-make create-user USERNAME=ім'я  # або зареєструватися на /finance/register
+docker exec -it finance-finance-1 /server create-user --username ім'я
+docker exec finance-finance-1 /server backup-now
+```
+
+### Вручну (без CI)
+
+```sh
+cp .env.example .env            # вказати HOST_DATA_DIR / HOST_BACKUP_DIR
+docker compose up -d --build --wait
 ```
 
 Контейнер слухає лише `127.0.0.1:8080` — назовні його відкриває тунель.
@@ -94,6 +114,8 @@ ssh -R alit-home:80:127.0.0.1:8080 serveo.net
 > Копіюйте папку `backups/` поза ноутбук (інший диск, хмара — напр. `rclone sync backups remote:finance-backups` за розкладом). Застосунок цього не робить.
 
 ### Відновлення
+
+На сервері `data/` і `backups/` нижче — це `HOST_DATA_DIR` і `HOST_BACKUP_DIR` (напр. `~/finance-data/…`), а команди `docker compose` виконуються з workspace runner'а або замінюються на `docker stop/start finance-finance-1`.
 
 ```sh
 docker compose stop finance

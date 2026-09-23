@@ -1,3 +1,6 @@
+# Fixed project name: same container/network names whether started by hand or by the CI runner.
+name: finance
+
 services:
   finance:
     build: .
@@ -7,10 +10,12 @@ services:
     environment:
       GOMEMLIMIT: 100MiB # keep the Go heap well under mem_limit (argon2id needs 64 MiB per hash)
     ports:
-      - "127.0.0.1:8080:8080" # only the tunnel on this host should reach it
+      # Bound to BIND_IP only: the tunnel/proxy is the way in.
+      - "${BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:8080"
     volumes:
-      - ./data:/data
-      - ./backups:/backups
+      # On the server these must live outside the CI workspace (checkout wipes it).
+      - ${HOST_DATA_DIR:-./data}:/data
+      - ${HOST_BACKUP_DIR:-./backups}:/backups
     healthcheck:
       test: ["CMD", "/server", "healthcheck"]
       interval: 30s
