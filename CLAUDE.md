@@ -35,3 +35,18 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 - Таблиці SQLite — `STRICT`. Міграції: `internal/db/migrations/NNN_name.sql`, застосовуються при старті, кожна у своїй транзакції, облік у `schema_migrations`. Вже застосовану міграцію не редагуємо — тільки нова.
 - Real IP: при `TRUSTED_PROXY=true` береться **крайній правий** `X-Forwarded-For` (його додає наш тунель; ліві записи клієнт може підробити) і записується в `r.RemoteAddr`. Читати через `auth.ClientIP(r)`.
 - Логи: `log/slog`, без паролів/токенів/query-рядків.
+
+## UI
+
+- **Сторінки й фічі ніколи не імпортують `components/templui/*` напряму** — тільки обгортки `internal/views/components/ui` (`ui.Button`, `ui.FormField`, `ui.Card`, …). Новий templUI-компонент: `go tool templui add <name>` → обгортка в `ui/` → приклад на `/dev/ui`.
+- templUI v1.13.2 (стабільна; v2 перейменовано на shadcn-templ і вона в beta). Код у `components/templui/` — наш, але правимо його лише за потреби: `templui add` перезапише файли. JS компонентів — зовнішні файли `web/static/templui/js/*.min.js`, підключаються в `layouts.Base` через `ui.Scripts()`; URL будує `utils.ScriptURL` (перевизначено в `server.New` під base path + хеш).
+- **Дизайн-токени** — CSS-змінні в `web/css/app.css` (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--success`, `--danger`, `--warning`, `--info`, `--violet`). Tailwind-кольори: наші `bg/surface/surface-2/text/text-muted/success/danger/warning/info/violet` + templUI-імена (`background`, `card`, `muted`, `destructive`, …). **Акцент бренду = `primary`** (`accent` у templUI означає фон hover-стану). Жодних hex/`green-500` у наших компонентах.
+- Цифри/гроші — клас `tabular-nums`.
+- **Жодних inline-скриптів, `onclick=`, `style=""`** (CSP `'self'`). htmx налаштований через `<meta name="htmx-config">` (allowEval=false, selfRequestsOnly, без inline-стилів індикатора).
+- `/dev/ui` — вітрина компонентів (лише `APP_ENV=development`).
+
+## Графіки
+
+- `ui.Chart(id, kind, ui.ChartData)` → `<div data-chart data-options>`; `web/ts/charts` ініціалізує, робить resize (ResizeObserver), dispose перед htmx-свопом і re-init після.
+- Дані готує Go (`ui.ChartData`, значення вже у гривнях для відображення). У TS жодних фінансових розрахунків.
+- ECharts винесено в lazy-чанк (`static/js/chunks/`), вантажиться лише коли на сторінці є `[data-chart]`. Тултіп — `renderMode: "richText"` (HTML-тултіп потребує inline `style`, CSP його блокує).

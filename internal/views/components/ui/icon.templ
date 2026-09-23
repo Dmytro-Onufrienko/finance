@@ -1,0 +1,29 @@
+package ui
+
+import (
+	"finance/internal/views/components/templui/icon"
+	"finance/internal/views/components/templui/utils"
+)
+
+// Icon renders an inline Lucide SVG by name (https://lucide.dev/icons).
+templ Icon(name string, class string) {
+	@icon.Icon(name)(icon.Props{Class: utils.TwMerge("size-5 shrink-0", class)})
+}
+
+type SpinnerProps struct {
+	Class string
+	Label string // accessible label, default "Завантаження"
+}
+
+templ Spinner(p SpinnerProps) {
+	<span role="status" class="inline-flex">
+		@Icon("loader-circle", utils.TwMerge("animate-spin text-current", p.Class))
+		<span class="sr-only">
+			if p.Label != "" {
+				{ p.Label }
+			} else {
+				Завантаження
+			}
+		</span>
+	</span>
+}

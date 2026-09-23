@@ -1,0 +1,22 @@
+package ui
+
+// ChartData is the Go→TS contract for chart islands (see web/ts/charts).
+// Values are display-ready numbers computed in Go (e.g. kopecks / 100) —
+// plotting only; money is never stored or computed as float.
+type ChartData struct {
+	Labels []string      `json:"labels"`
+	Series []ChartSeries `json:"series"`
+	Unit   string        `json:"unit,omitempty"`
+}
+
+type ChartSeries struct {
+	Name   string    `json:"name"`
+	Values []float64 `json:"values"`
+}
+
+// Chart is an ECharts island: web/ts/charts picks up [data-chart], builds
+// options for kind ("bar" | "line" | "pie") from data-options, resizes with
+// the container, disposes/re-inits around htmx swaps.
+templ Chart(id, kind string, data ChartData) {
+	<div id={ id } data-chart={ kind } data-options={ templ.JSONString(data) } class="h-72 w-full" role="img" aria-label="Графік"></div>
+}

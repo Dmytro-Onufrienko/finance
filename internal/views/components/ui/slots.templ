@@ -1,0 +1,19 @@
+package ui
+
+// Small helpers to pass simple content into component slots (Header, Footer,
+// Trigger, Action, Trailing) without writing a one-off templ each time.
+templ ButtonText(p ButtonProps, text string) {
+	@Button(p) {
+		{ text }
+	}
+}
+
+templ BadgeText(tone Tone, text string) {
+	@Badge(tone) {
+		{ text }
+	}
+}
+
+templ Text(class, text string) {
+	<span class={ class }>{ text }</span>
+}

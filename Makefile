@@ -13,7 +13,7 @@ GOLANGCI_VERSION := v2.13.2
 TW_OS   := $(shell uname -s | tr A-Z a-z | sed 's/darwin/macos/')
 TW_ARCH := $(shell uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
 
-ESBUILD_FLAGS := web/ts/main.ts --bundle --format=esm --target=es2022 --outfile=static/js/app.js
+ESBUILD_FLAGS := web/ts/main.ts --bundle --splitting --format=esm --target=es2022 --outdir=static/js --entry-names=app --chunk-names=chunks/[name]-[hash]
 
 .PHONY: tools dev dev-templ dev-css dev-js generate assets css js gzip typecheck lint test build docker-build docker-up backup-now create-user clean
 
@@ -52,6 +52,7 @@ css:
 	$(TAILWIND) -i web/css/app.css -o static/css/app.css --minify
 
 js:
+	rm -rf static/js
 	npx esbuild $(ESBUILD_FLAGS) --minify
 
 gzip:

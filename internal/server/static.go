@@ -39,7 +39,8 @@ func staticHandler(fsys fs.FS, precompressed bool) http.Handler {
 			return
 		}
 		h := w.Header()
-		if r.URL.Query().Has("v") {
+		// ?v=<hash> URLs and esbuild chunks (hash in the file name) never change.
+		if r.URL.Query().Has("v") || strings.HasPrefix(p, "js/chunks/") {
 			h.Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			h.Set("Cache-Control", "no-cache")

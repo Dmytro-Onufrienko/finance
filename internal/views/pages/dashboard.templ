@@ -1,0 +1,27 @@
+package pages
+
+import (
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+	"finance/internal/views/layouts"
+)
+
+// Dashboard: empty until asset features land. demo != nil only in development
+// (verifies the chart island pipeline).
+templ Dashboard(username string, demo *ui.ChartData) {
+	@layouts.App("Дашборд", "dashboard", username) {
+		@ui.PageHeader("Дашборд", "", nil)
+		<div class="space-y-6">
+			@ui.EmptyState(ui.EmptyStateProps{
+				Icon:        "chart-no-axes-combined",
+				Title:       "Тут з'явиться статистика вашого портфеля",
+				Description: "Додайте перші активи — ОВДП, акції чи інше, і ми порахуємо дохідність.",
+			})
+			if demo != nil && views.EnvFrom(ctx).Dev {
+				@ui.Card(ui.CardProps{Title: "Демо-графік", Description: "Лише в режимі розробки — перевірка острівців ECharts."}) {
+					@ui.Chart("demo-chart", "bar", *demo)
+				}
+			}
+		</div>
+	}
+}

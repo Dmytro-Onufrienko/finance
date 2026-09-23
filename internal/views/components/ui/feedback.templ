@@ -1,0 +1,110 @@
+package ui
+
+import (
+	"finance/internal/views/components/templui/alert"
+	"finance/internal/views/components/templui/badge"
+	"finance/internal/views/components/templui/skeleton"
+	"finance/internal/views/components/templui/toast"
+	"finance/internal/views/components/templui/utils"
+)
+
+func badgeClass(t Tone) string {
+	return map[Tone]string{
+		ToneNeutral: "bg-surface-2 text-text-muted border-border",
+		ToneAccent:  "bg-primary/15 text-primary border-primary/25",
+		ToneSuccess: "bg-success/15 text-success border-success/25",
+		ToneDanger:  "bg-danger/15 text-danger border-danger/25",
+		ToneWarning: "bg-warning/15 text-warning border-warning/25",
+		ToneInfo:    "bg-info/15 text-info border-info/25",
+		ToneViolet:  "bg-violet/15 text-violet border-violet/25",
+	}[t]
+}
+
+// Badge: small label. Tone defaults to neutral.
+templ Badge(tone Tone) {
+	{{
+		if tone == "" {
+			tone = ToneNeutral
+		}
+	}}
+	@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: utils.TwMerge("rounded-full px-2.5 font-medium", badgeClass(tone))}) {
+		{ children... }
+	}
+}
+
+type AlertKind string
+
+const (
+	AlertInfo    AlertKind = "info"
+	AlertSuccess AlertKind = "success"
+	AlertError   AlertKind = "error"
+	AlertWarning AlertKind = "warning"
+)
+
+func alertStyle(k AlertKind) (icon, class string) {
+	switch k {
+	case AlertSuccess:
+		return "circle-check", "border-success/30 bg-success/10 text-success"
+	case AlertError:
+		return "circle-alert", "border-danger/30 bg-danger/10 text-danger"
+	case AlertWarning:
+		return "triangle-alert", "border-warning/30 bg-warning/10 text-warning"
+	default:
+		return "info", "border-info/30 bg-info/10 text-info"
+	}
+}
+
+// Alert: inline message. Children = description.
+templ Alert(kind AlertKind, title string) {
+	{{ ic, cls := alertStyle(kind) }}
+	@alert.Alert(alert.Props{Class: utils.TwMerge("rounded-xl", cls), Attributes: templ.Attributes{"role": "alert"}}) {
+		@Icon(ic, "size-4")
+		if title != "" {
+			@alert.Title() {
+				{ title }
+			}
+		}
+		@alert.Description(alert.DescriptionProps{Class: "text-text/80"}) {
+			{ children... }
+		}
+	}
+}
+
+// Toast: floating auto-dismissing notification. Render into #toasts, e.g.
+// from an htmx response with hx-swap-oob="beforeend:#toasts".
+templ Toast(kind AlertKind, title, description string) {
+	@toast.Toast(toast.Props{
+		Title: title, Description: description, Variant: toast.Variant(kind),
+		Position: toast.PositionBottomRight, Duration: 4000, Dismissible: true, Icon: true, ShowIndicator: true,
+	})
+}
+
+templ Skeleton(class string) {
+	@skeleton.Skeleton(skeleton.Props{Class: utils.TwMerge("rounded-lg bg-surface-2", class)})
+}
+
+type EmptyStateProps struct {
+	Icon        string
+	Title       string
+	Description string
+	Action      templ.Component
+}
+
+templ EmptyState(p EmptyStateProps) {
+	<div class="flex flex-col items-center justify-center text-center gap-3 rounded-2xl border border-dashed bg-surface/50 px-6 py-16">
+		if p.Icon != "" {
+			<div class="grid place-items-center size-12 rounded-full bg-surface-2 text-primary">
+				@Icon(p.Icon, "size-6")
+			</div>
+		}
+		<h3 class="text-lg font-semibold">{ p.Title }</h3>
+		if p.Description != "" {
+			<p class="max-w-md text-sm text-text-muted">{ p.Description }</p>
+		}
+		if p.Action != nil {
+			<div class="mt-2">
+				@p.Action
+			</div>
+		}
+	</div>
+}

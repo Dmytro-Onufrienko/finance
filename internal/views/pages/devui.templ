@@ -1,0 +1,262 @@
+package pages
+
+import (
+	"finance/internal/views/components/ui"
+	"finance/internal/views/layouts"
+)
+
+// DevUI is the component showcase ("storybook"), development only.
+templ DevUI(charts map[string]ui.ChartData) {
+	@layouts.App("UI-кіт", "", "розробник") {
+		@ui.PageHeader("UI-кіт", "Усі компоненти ui.* у всіх варіантах. Доступно лише при APP_ENV=development.", nil)
+		<div class="space-y-10">
+			@section("Кольори (токени)") {
+				<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+					for _, c := range []string{"bg-bg", "bg-surface", "bg-surface-2", "bg-border", "bg-text", "bg-text-muted", "bg-primary", "bg-success", "bg-danger", "bg-warning", "bg-info", "bg-violet"} {
+						<div class="rounded-xl border overflow-hidden">
+							<div class={ "h-12", c }></div>
+							<div class="px-2 py-1 text-xs text-text-muted font-mono">{ c }</div>
+						</div>
+					}
+				</div>
+			}
+			@section("Button") {
+				<div class="flex flex-wrap items-center gap-3">
+					@ui.Button(ui.ButtonProps{}) {
+						Primary
+					}
+					@ui.Button(ui.ButtonProps{Variant: ui.ButtonSecondary}) {
+						Secondary
+					}
+					@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+						Ghost
+					}
+					@ui.Button(ui.ButtonProps{Variant: ui.ButtonDanger, IconLeft: "trash-2"}) {
+						Danger
+					}
+					@ui.Button(ui.ButtonProps{Href: "#", Variant: ui.ButtonSecondary, IconRight: "arrow-right"}) {
+						Посилання
+					}
+				</div>
+				<div class="flex flex-wrap items-center gap-3">
+					@ui.Button(ui.ButtonProps{Size: ui.SizeSm, IconLeft: "plus"}) {
+						Small
+					}
+					@ui.Button(ui.ButtonProps{Size: ui.SizeMd, IconLeft: "plus"}) {
+						Medium
+					}
+					@ui.Button(ui.ButtonProps{Size: ui.SizeLg, IconLeft: "plus"}) {
+						Large
+					}
+					@ui.Button(ui.ButtonProps{Loading: true}) {
+						Завантаження
+					}
+					@ui.Button(ui.ButtonProps{Disabled: true}) {
+						Disabled
+					}
+				</div>
+			}
+			@section("Форма") {
+				<form class="grid gap-4 sm:grid-cols-2 max-w-3xl">
+					@ui.FormField(ui.FormFieldProps{For: "f-name", Label: "Назва", Hint: "Як у брокера", Required: true}) {
+						@ui.Input(ui.InputProps{ID: "f-name", Name: "name", Placeholder: "ОВДП UA4000227045"})
+					}
+					@ui.FormField(ui.FormFieldProps{For: "f-sum", Label: "Сума", Error: "Сума має бути більше нуля"}) {
+						@ui.Input(ui.InputProps{ID: "f-sum", Name: "sum", Type: "number", Value: "-5", HasError: true})
+					}
+					@ui.FormField(ui.FormFieldProps{For: "f-pass", Label: "Пароль"}) {
+						@ui.PasswordInput(ui.InputProps{ID: "f-pass", Name: "password", Value: "secret-password"})
+					}
+					@ui.FormField(ui.FormFieldProps{For: "f-bank", Label: "Банк"}) {
+						@ui.Select(ui.SelectProps{ID: "f-bank", Name: "bank", Placeholder: "Оберіть банк", Options: []ui.Option{
+							{Value: "privat", Label: "ПриватБанк"}, {Value: "mono", Label: "monobank"}, {Value: "oschad", Label: "Ощадбанк"},
+						}})
+					}
+					<div class="sm:col-span-2">
+						@ui.FormField(ui.FormFieldProps{For: "f-note", Label: "Нотатка"}) {
+							@ui.Textarea(ui.TextareaProps{ID: "f-note", Name: "note", Placeholder: "Довільний текст…", Rows: 3})
+						}
+					</div>
+					@ui.Checkbox(ui.CheckboxProps{ID: "f-reinvest", Name: "reinvest", Label: "Реінвестувати купони", Checked: true})
+				</form>
+			}
+			@section("Card / StatCard / Grid") {
+				@ui.Grid(4) {
+					@ui.StatCard(ui.StatCardProps{Title: "Загальна вартість", Value: "1 254 300 ₴", Caption: "за місяць", Tone: ui.ToneAccent, Trend: "+2,4%", TrendUp: true, Icon: "wallet"})
+					@ui.StatCard(ui.StatCardProps{Title: "Дохід за рік", Value: "84 120 ₴", Caption: "купони", Icon: "coins"})
+					@ui.StatCard(ui.StatCardProps{Title: "Збиток", Value: "−3 200 ₴", Tone: ui.ToneDanger, Trend: "−0,8%", Icon: "trending-down"})
+					@ui.StatCard(ui.StatCardProps{Title: "Активів", Value: "12", Tone: ui.ToneInfo, Caption: "3 банки", Icon: "layers"})
+				}
+				@ui.Grid(2) {
+					@ui.Card(ui.CardProps{Title: "Картка", Description: "З хедером і футером", Header: ui.BadgeText(ui.ToneAccent, "нове"), Footer: ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonSecondary, Size: ui.SizeSm}, "Дія")}) {
+						<p class="text-sm text-text-muted">Вміст картки.</p>
+					}
+					@ui.Card(ui.CardProps{}) {
+						<p class="text-sm">Картка без заголовка.</p>
+					}
+				}
+			}
+			@section("Badge") {
+				<div class="flex flex-wrap gap-2">
+					for _, t := range []ui.Tone{ui.ToneNeutral, ui.ToneAccent, ui.ToneSuccess, ui.ToneDanger, ui.ToneWarning, ui.ToneInfo, ui.ToneViolet} {
+						@ui.Badge(t) {
+							{ string(t) }
+						}
+					}
+				</div>
+			}
+			@section("Alert / Toast") {
+				<div class="grid gap-3 max-w-2xl">
+					@ui.Alert(ui.AlertInfo, "Інформація") {
+						Купон буде виплачено 15 жовтня.
+					}
+					@ui.Alert(ui.AlertSuccess, "Збережено") {
+						Актив додано до портфеля.
+					}
+					@ui.Alert(ui.AlertWarning, "Увага") {
+						Строк погашення менше ніж 30 днів.
+					}
+					@ui.Alert(ui.AlertError, "Помилка") {
+						Не вдалося зберегти зміни.
+					}
+				</div>
+				@ui.Toast(ui.AlertSuccess, "Toast", "Автоматично зникне за 4 с.")
+			}
+			@section("Modal / Dropdown") {
+				<div class="flex flex-wrap gap-3">
+					@ui.Modal(ui.ModalProps{
+						ID:          "demo-modal",
+						Title:       "Видалити актив?",
+						Description: "Цю дію не можна скасувати.",
+						Trigger:     ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonSecondary}, "Відкрити модалку"),
+						Footer:      modalFooter(),
+					}) {
+						<p class="text-sm text-text-muted">Тіло модального вікна.</p>
+					}
+					@ui.Dropdown(ui.DropdownProps{Trigger: ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonSecondary, IconRight: "chevron-down"}, "Меню")}) {
+						@ui.DropdownLabel() {
+							Дії
+						}
+						@ui.DropdownItem(ui.DropdownItemProps{Icon: "pencil"}) {
+							Редагувати
+						}
+						@ui.DropdownItem(ui.DropdownItemProps{Icon: "archive"}) {
+							В архів
+						}
+						@ui.DropdownSeparator()
+						@ui.DropdownItem(ui.DropdownItemProps{Icon: "trash-2", Danger: true}) {
+							Видалити
+						}
+					}
+				</div>
+			}
+			@section("Tabs") {
+				@ui.Tabs(ui.TabsProps{ID: "demo-tabs", Active: "a", Items: []ui.TabItem{{Value: "a", Label: "Огляд"}, {Value: "b", Label: "Операції"}}}) {
+					@ui.TabPanel("a", true) {
+						<p class="text-sm text-text-muted">Вміст вкладки «Огляд».</p>
+					}
+					@ui.TabPanel("b", false) {
+						<p class="text-sm text-text-muted">Вміст вкладки «Операції».</p>
+					}
+				}
+			}
+			@section("Table") {
+				@ui.Table() {
+					@ui.THead() {
+						@ui.TR() {
+							@ui.TH(false) {
+								Актив
+							}
+							@ui.TH(false) {
+								Банк
+							}
+							@ui.TH(true) {
+								Сума
+							}
+						}
+					}
+					@ui.TBody() {
+						@ui.TR() {
+							@ui.TD(false) {
+								ОВДП 2027
+							}
+							@ui.TD(false) {
+								@ui.Badge(ui.ToneViolet) {
+									monobank
+								}
+							}
+							@ui.TD(true) {
+								150 000,00 ₴
+							}
+						}
+						@ui.TR() {
+							@ui.TD(false) {
+								Акції ETF
+							}
+							@ui.TD(false) {
+								@ui.Badge(ui.ToneInfo) {
+									ПриватБанк
+								}
+							}
+							@ui.TD(true) {
+								42 318,55 ₴
+							}
+						}
+					}
+				}
+			}
+			@section("List") {
+				@ui.List() {
+					@ui.ListItem(ui.ListItemProps{Title: "ОВДП UA4000227045", Subtitle: "Погашення 12.03.2027", Icon: "landmark", Trailing: ui.Text("tabular-nums font-semibold", "50 000 ₴")})
+					@ui.ListItem(ui.ListItemProps{Title: "Депозит", Subtitle: "Ощадбанк", Icon: "piggy-bank", Href: "#", Trailing: ui.BadgeText(ui.ToneWarning, "скоро")})
+				}
+			}
+			@section("EmptyState / Skeleton / Spinner") {
+				@ui.EmptyState(ui.EmptyStateProps{Icon: "inbox", Title: "Поки що порожньо", Description: "Тут буде список.", Action: ui.ButtonText(ui.ButtonProps{IconLeft: "plus"}, "Додати")})
+				<div class="flex items-center gap-4">
+					@ui.Skeleton("h-10 w-40")
+					@ui.Skeleton("h-10 w-24 rounded-full")
+					@ui.Spinner(ui.SpinnerProps{Class: "size-6 text-primary"})
+				</div>
+			}
+			@section("Icon") {
+				<div class="flex flex-wrap gap-4 text-text-muted">
+					for _, n := range []string{"wallet", "landmark", "coins", "piggy-bank", "chart-pie", "chart-line", "trending-up", "calendar", "settings", "log-out"} {
+						@ui.Icon(n, "")
+					}
+				</div>
+			}
+			@section("Chart (ECharts)") {
+				@ui.Grid(3) {
+					@ui.Card(ui.CardProps{Title: "Bar"}) {
+						@ui.Chart("dev-bar", "bar", charts["bar"])
+					}
+					@ui.Card(ui.CardProps{Title: "Line"}) {
+						@ui.Chart("dev-line", "line", charts["line"])
+					}
+					@ui.Card(ui.CardProps{Title: "Pie"}) {
+						@ui.Chart("dev-pie", "pie", charts["pie"])
+					}
+				}
+			}
+		</div>
+	}
+}
+
+templ section(title string) {
+	<section class="space-y-4">
+		<h2 class="text-sm font-semibold uppercase tracking-wider text-text-muted">{ title }</h2>
+		{ children... }
+	</section>
+}
+
+templ modalFooter() {
+	@ui.ModalClose() {
+		@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+			Скасувати
+		}
+	}
+	@ui.Button(ui.ButtonProps{Variant: ui.ButtonDanger}) {
+		Видалити
+	}
+}

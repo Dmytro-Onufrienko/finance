@@ -1,0 +1,19 @@
+package layouts
+
+import "finance/internal/views/components/ui"
+
+var nav = []ui.NavItem{
+	{Key: "dashboard", Label: "Дашборд", Path: "/", Icon: "layout-dashboard"},
+	{Key: "assets", Label: "Активи", Icon: "wallet", Soon: true},
+	{Key: "archive", Label: "Архів", Icon: "archive", Soon: true},
+	{Key: "analytics", Label: "Аналітика", Icon: "chart-pie", Soon: true},
+}
+
+// App is the authenticated layout: header with navigation and user menu.
+templ App(title, active, username string) {
+	@Base(title) {
+		@ui.AppShell(ui.AppShellProps{Brand: "Мій Портфель", Username: username, Nav: nav, Active: active}) {
+			{ children... }
+		}
+	}
+}

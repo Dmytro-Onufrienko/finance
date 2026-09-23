@@ -8,13 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"finance/internal/config"
 	"finance/internal/handlers"
 	"finance/internal/views"
-	"finance/internal/views/pages"
+	"finance/internal/views/components/templui/utils"
 
-	"github.com/a-h/templ"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
@@ -43,6 +43,16 @@ func New(d Deps) (http.Handler, error) {
 		}
 	}
 
+	// templUI component scripts build URLs through this global hook (no ctx);
+	// the base path is fixed per process, so a global is fine.
+	utils.ScriptURL = func(p string) string {
+		u := views.Join(d.Cfg.BasePath, p)
+		if h, ok := hashes[strings.TrimPrefix(p, "/static/")]; ok {
+			u += "?v=" + h
+		}
+		return u
+	}
+
 	h := &handlers.Handlers{Cfg: d.Cfg, DB: d.DB, Log: d.Log}
 
 	r := chi.NewRouter()
@@ -55,7 +65,10 @@ func New(d Deps) (http.Handler, error) {
 
 	r.Handle("/static/*", http.StripPrefix("/static", staticHandler(d.Static, d.Cfg.IsProd())))
 	r.Get("/healthz", h.Healthz)
-	r.Get("/", templ.Handler(pages.Hello()).ServeHTTP)
+	r.Get("/", h.Dashboard)
+	if !d.Cfg.IsProd() {
+		r.Get("/dev/ui", h.DevUI)
+	}
 
 	root := mountBase(d.Cfg.BasePath, r)
 	for _, mw := range []func(http.Handler) http.Handler{

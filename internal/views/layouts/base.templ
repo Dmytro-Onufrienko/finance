@@ -1,0 +1,30 @@
+package layouts
+
+import (
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+)
+
+// htmx hardening: no eval (hx-on/js:), no inline indicator <style>, same-origin only.
+const htmxConfig = `{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyCacheSize":0}`
+
+templ Base(title string) {
+	<!DOCTYPE html>
+	<html lang="uk" class="dark">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="dark"/>
+			<meta name="htmx-config" content={ htmxConfig }/>
+			<title>{ title } · Мій Портфель</title>
+			<link rel="icon" type="image/svg+xml" href={ views.Asset(ctx, "favicon.svg") }/>
+			<link rel="stylesheet" href={ views.Asset(ctx, "css/app.css") }/>
+			<script defer src={ views.Asset(ctx, "htmx.min.js") }></script>
+			<script type="module" src={ views.Asset(ctx, "js/app.js") }></script>
+			@ui.Scripts()
+		</head>
+		<body class="min-h-dvh">
+			{ children... }
+		</body>
+	</html>
+}
