@@ -1,0 +1,7 @@
+{
+  "componentsDir": "internal/views/components/templui",
+  "utilsDir": "internal/views/components/templui/utils",
+  "moduleName": "finance",
+  "jsDir": "web/static/templui/js",
+  "jsPublicPath": "/static/templui/js"
+}

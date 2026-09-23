@@ -1,0 +1,8 @@
+/bin/
+/node_modules/
+/static/
+/data/
+/backups/
+*_templ.go
+.env
+.DS_Store
