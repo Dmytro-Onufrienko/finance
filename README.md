@@ -1,6 +1,57 @@
 # finance
 
-Персональний трекер активів (ОВДП, акції, інше) для двох користувачів.
+Персональний трекер активів (ОВДП, акції, інше) для двох користувачів. Поки що — фундамент: авторизація, порожній дашборд, UI-кіт, Docker, бекапи. Інтерфейс українською, час — Europe/Kyiv.
+
+## Стек
+
+Go 1.27 + `net/http`/chi · templ (SSR) · htmx 2 · TypeScript 7 (лише `tsc` для type-check) + esbuild · Tailwind CSS v4 (standalone CLI) · templUI v1 (скопійовані компоненти + наші обгортки) · Apache ECharts (tree-shaken, SVG) · SQLite (`modernc.org/sqlite`, pure Go, WAL) · argon2id · `log/slog`.
+
+Node.js потрібен лише для збірки. У рантаймі — один статичний Go-бінарник у distroless-образі.
+
+## Розробка
+
+Потрібні: Go ≥ 1.27 (з `GOTOOLCHAIN=auto` підтягнеться сам), Node.js ≥ 22, make.
+
+```sh
+make tools          # Tailwind + golangci-lint у ./bin, npm ci
+cp .env.example .env
+make dev            # http://localhost:7331/finance/ — live reload
+```
+
+`make dev` запускає паралельно: `templ generate --watch` (перезапускає `go run` і перезавантажує браузер через проксі на :7331), `tailwindcss --watch`, `esbuild --watch`. Dev-значення (`APP_ENV=development`, `DB_PATH=./data/…`, `TRUSTED_PROXY=false`) Makefile підставляє сам поверх `.env`.
+
+- Вітрина компонентів: `/finance/dev/ui` (тільки в development).
+- Перевірки: `make typecheck lint test`. Збірка бінарника: `make build` → `bin/server`.
+- Без префікса: `APP_BASE_PATH= make dev` → http://localhost:7331/.
+
+## Змінні оточення
+
+| Змінна | Приклад | Опис |
+|---|---|---|
+| `APP_ENV` | `production` | `development` \| `production` (JSON-логи, HSTS, Secure-cookie) |
+| `APP_ADDR` | `:8080` | адреса HTTP-сервера |
+| `APP_BASE_PATH` | `/finance` | префікс шляху; може бути порожнім |
+| `APP_PUBLIC_URL` | `https://alit-home.serveousercontent.com/finance` | публічна адреса (довірений origin для CSRF) |
+| `DB_PATH` | `/data/finance.db` | файл SQLite |
+| `BACKUP_DIR` | `/backups` | тека бекапів |
+| `BACKUP_TIME` | `03:00` | час щоденного бекапу (Europe/Kyiv) |
+| `BACKUP_KEEP_DAILY` | `14` | скільки останніх щоденних бекапів тримати |
+| `BACKUP_KEEP_MONTHLY` | `12` | скільки місячних (перший бекап місяця) |
+| `ALLOW_REGISTRATION` | `true` | вмикає `/register` (тимчасово) |
+| `SESSION_TTL` | `720h` | абсолютний строк сесії |
+| `SESSION_IDLE_TTL` | `168h` | строк сесії без активності |
+| `TRUSTED_PROXY` | `true` | брати IP клієнта з `X-Forwarded-For` |
+| `TZ` | `Europe/Kyiv` | часова зона |
+
+## Користувачі
+
+- Створити без реєстрації: `make create-user USERNAME=ім'я` (у контейнері; пароль вводиться без відображення). Локально: `go run ./cmd/server create-user --username ім'я`.
+- Пароль: 12–128 символів. Ім'я: 3–32 символи, літери/цифри/`._-`, без урахування регістру.
+
+### Вимкнути / видалити реєстрацію
+
+- Вимкнути: `ALLOW_REGISTRATION=false` і `docker compose up -d` — `/register` віддає 404, посилання зникає.
+- Видалити код повністю: див. розділ «Видалення реєстрації» в `CLAUDE.md` (2 файли + 2 блоки).
 
 ## Деплой (Docker)
 
@@ -9,7 +60,7 @@ cp .env.example .env            # перевірити значення
 mkdir -p data backups
 sudo chown 65532:65532 data backups   # контейнер працює як distroless nonroot (uid 65532)
 docker compose up -d --build
-make create-user USERNAME=ім'я  # або зареєструватися через /finance/register
+make create-user USERNAME=ім'я  # або зареєструватися на /finance/register
 ```
 
 Контейнер слухає лише `127.0.0.1:8080` — назовні його відкриває тунель.
@@ -54,3 +105,7 @@ docker compose start finance
 ```
 
 Процедура покрита тестом `internal/backup` (`TestRestore`) і перевірена вручну на контейнері.
+
+## Ресурси
+
+Виміряно на `docker compose` (arm64): образ 27.6 МБ, RAM у простої ~3.5 МБ, після логінів ~7 МБ (пам'ять argon2id одразу повертається ОС). `app.js` — 0.3 КБ gzip; ECharts вантажиться окремим чанком (~197 КБ gzip) лише на сторінках із графіками; `app.css` — 9.4 КБ gzip.
