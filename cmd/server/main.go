@@ -1,23 +1,127 @@
+// Command server runs the finance web app.
+//
+//	server               start HTTP server (default)
+//	server healthcheck   GET {base}/healthz on the local server; exit 0 if healthy
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	_ "time/tzdata" // distroless has no zoneinfo; embed it for Europe/Kyiv
 
 	"finance"
-	"finance/internal/views/pages"
-
-	"github.com/a-h/templ"
+	"finance/internal/config"
+	"finance/internal/db"
+	"finance/internal/server"
 )
 
 func main() {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "config:", err)
+		os.Exit(2)
+	}
+	var log *slog.Logger
+	if cfg.IsProd() {
+		log = slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	} else {
+		log = slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+	slog.SetDefault(log)
+
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	switch cmd {
+	case "serve":
+		err = serve(cfg, log)
+	case "healthcheck":
+		err = healthcheck(cfg)
+	default:
+		err = fmt.Errorf("unknown command %q (serve | healthcheck)", cmd)
+	}
+	if err != nil {
+		log.Error(cmd, "err", err)
+		os.Exit(1)
+	}
+}
+
+func serve(cfg *config.Config, log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	database, err := db.Open(cfg.DBPath)
+	if err != nil {
+		return fmt.Errorf("open db: %w", err)
+	}
+	defer func() {
+		if err := database.Close(); err != nil {
+			log.Error("close db", "err", err)
+		}
+	}()
+	if err := db.Migrate(ctx, database); err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
 	static, err := fs.Sub(finance.Static, "static")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	mux := http.NewServeMux()
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServerFS(static)))
-	mux.Handle("/", templ.Handler(pages.Hello()))
-	log.Fatal(http.ListenAndServe(":8080", mux)) //nolint:gosec // stage-1 placeholder
+	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static})
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("listening", "addr", cfg.Addr, "base", cfg.BasePath, "env", cfg.Env)
+		errc <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
+func healthcheck(cfg *config.Config) error {
+	addr := cfg.Addr
+	if strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1" + addr
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + addr + cfg.BasePath + "/healthz")
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return errors.New(resp.Status)
+	}
+	return nil
 }

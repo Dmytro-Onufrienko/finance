@@ -30,3 +30,8 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 
 - **Згенеровані файли не комітимо**: `*_templ.go` і `static/` у .gitignore. Перед `go build`/`go test` — `make generate assets` (у `make build`/`make test` уже є).
 - Модуль називається `finance`; `gofumpt` налаштований з `module-path: finance`.
+- **Посилання**: тільки через `views.URL(ctx, "/path")` (і в Go, і в templ) — для href, `hx-*`, `action`, редиректів. Статика — `views.Asset(ctx, "css/app.css")` (додає `?v=<hash>`, кешується назавжди). Застосунок працює під `APP_BASE_PATH` (`/finance` у проді, може бути порожнім).
+- **Гроші — INTEGER у копійках, ніколи не float.** Дати — ISO 8601 у UTC (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`), відображення в Europe/Kyiv. Архів/soft-delete — поле `status`.
+- Таблиці SQLite — `STRICT`. Міграції: `internal/db/migrations/NNN_name.sql`, застосовуються при старті, кожна у своїй транзакції, облік у `schema_migrations`. Вже застосовану міграцію не редагуємо — тільки нова.
+- Real IP: при `TRUSTED_PROXY=true` береться **крайній правий** `X-Forwarded-For` (його додає наш тунель; ліві записи клієнт може підробити) і записується в `r.RemoteAddr`. Читати через `auth.ClientIP(r)`.
+- Логи: `log/slog`, без паролів/токенів/query-рядків.
