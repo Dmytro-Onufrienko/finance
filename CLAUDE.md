@@ -8,6 +8,32 @@ Go + chi, templ (SSR), htmx 2 (вендорна копія `web/static/htmx.min.
 
 Node.js — тільки для збірки (typescript, esbuild, echarts). У рантаймі Node немає.
 
+## Архітектура
+
+Один Go-процес: HTTP-сервер (SSR на templ + htmx), SQLite у WAL-режимі, фонові горутини (прибирання сесій щогодини, щоденний бекап). Жодних мікросервісів, черг, Redis, Postgres, ORM.
+
+Потік запиту: `RequestID → realIP → logRequests → recover → securityHeaders → limitBody → mountBase(APP_BASE_PATH) → chi` → `views.Env` у context → `CrossOriginProtection` → `auth.LoadUser` → `RequireAuth`/`RedirectIfAuthed` → хендлер → `templ`.
+
+Бінарник: `server` (сервер), `server healthcheck`, `server create-user --username X`, `server backup-now`.
+
+## Структура
+
+```
+cmd/server/            main: підкоманди, graceful shutdown, фонові задачі
+embed.go               //go:embed static (зібрані артефакти)
+internal/config/       env → Config, валідація
+internal/db/           Open (PRAGMA), Migrate; migrations/NNN_*.sql
+internal/auth/         паролі, сесії, rate limiter, middleware, ClientIP
+internal/backup/       VACUUM INTO + gzip + ротація + планувальник
+internal/server/       роутер, middleware, статика (хеші, gzip)
+internal/handlers/     хендлери по фічах (auth.go, register.go, pages.go, health.go)
+internal/views/        env.go: URL()/Asset(); layouts/, pages/, components/{templui,ui}/
+web/css/app.css        Tailwind v4: токени, @theme, базові стилі
+web/ts/                main.ts + charts/ (острівці ECharts)
+web/static/            вендорне: htmx, шрифти Inter, favicon, JS templUI
+static/                ЗГЕНЕРОВАНО (gitignore)
+```
+
 ## Команди (Makefile)
 
 | Команда | Що робить |
@@ -70,3 +96,18 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 4. Прибрати `ALLOW_REGISTRATION` з `internal/config`, `.env.example`, README; видалити `TestRegistrationDisabled` і замінити реєстрацію в `TestAuthFlow` на `auth.CreateUser`.
 
 Вимкнути без видалення коду: `ALLOW_REGISTRATION=false` (маршрути → 404, посилання зникає).
+
+## Бекапи
+
+`internal/backup`: щодня о `BACKUP_TIME` (Europe/Kyiv) — `VACUUM INTO` → `integrity_check` (read-only) → якщо SHA-256 = останній бекап, пропуск → інакше `finance-YYYY-MM-DD.db.gz` (tmp + fsync + rename) → ротація (N денних + перший бекап кожного з M місяців). Відновлення — README.
+
+## Заборонено
+
+- `float` для грошей (тільки INTEGER копійки).
+- JWT/PASETO, токени в localStorage — лише серверні сесії.
+- CDN, Google Fonts, будь-які зовнішні ресурси (CSP `'self'`).
+- Inline `<script>`, `on*=`-атрибути, `style=""`, `unsafe-inline`, `eval`.
+- Прямий імпорт `components/templui/*` зі сторінок/фіч — тільки через `ui.*`.
+- Захардкоджені шляхи без `views.URL`/`views.Asset`.
+- React/Vue/Svelte/Alpine, Postgres, Redis, ORM, Node у рантаймі.
+- Секрети в репозиторії (`.env` у .gitignore).
