@@ -82,8 +82,8 @@ func TestRotation(t *testing.T) {
 	}
 	got, _ := b.list()
 	want := []string{
-		"finance-2026-02-01.db.gz", // first of Feb (monthly)
-		"finance-2026-03-01.db.gz", // first of Mar (monthly); Jan is outside KeepMonthly=2
+		"finance-2026-02-01.db.gz",                                                         // first of Feb (monthly)
+		"finance-2026-03-01.db.gz",                                                         // first of Mar (monthly); Jan is outside KeepMonthly=2
 		"finance-2026-03-08.db.gz", "finance-2026-03-09.db.gz", "finance-2026-03-10.db.gz", // last 3 daily
 	}
 	if !slices.Equal(got, want) {
