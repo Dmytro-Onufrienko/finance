@@ -99,7 +99,7 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 
 ## Деплой
 
-Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runner `[self-hosted, home]` (як у weather-forecast): checkout → копія `.env` з `$ENV_DIR` (дефолт `~/finance-env`) → `docker compose build` → `up -d --wait` (healthcheck) → `docker image prune`. **База й бекапи на сервері — лише поза workspace** (`HOST_DATA_DIR`, `HOST_BACKUP_DIR` в `.env`): `actions/checkout` робить `git clean -ffdx`. Проєкт compose завжди `finance` → контейнер `finance-finance-1`.
+Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runner `[self-hosted, finance]` (як у weather-forecast): checkout → копія `.env` з `$ENV_DIR` (дефолт `~/finance-env`) → `docker compose build` → `up -d --wait` (healthcheck) → `docker image prune`. **База й бекапи на сервері — лише поза workspace** (`HOST_DATA_DIR`, `HOST_BACKUP_DIR` в `.env`): `actions/checkout` робить `git clean -ffdx`. Проєкт compose завжди `finance` → контейнер `finance-finance-1`.
 
 ## Бекапи
 

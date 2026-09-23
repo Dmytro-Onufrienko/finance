@@ -59,7 +59,7 @@ make dev            # http://localhost:7331/finance/ — live reload
 
 ### Одноразове налаштування сервера
 
-1. **Runner.** Зареєструвати self-hosted runner для цього репозиторію (GitHub → Settings → Actions → Runners → New self-hosted runner) з міткою `home` — так само, як для weather-forecast. Runner на особистому акаунті прив'язаний до одного репозиторію, тож потрібен окремий (можна на тому ж сервері, в іншій папці). Користувач runner'а має бути в групі `docker`.
+1. **Runner.** Зареєструвати self-hosted runner для цього репозиторію (GitHub → Settings → Actions → Runners → New self-hosted runner) з міткою `finance` — так само, як для weather-forecast. Runner на особистому акаунті прив'язаний до одного репозиторію, тож потрібен окремий (можна на тому ж сервері, в іншій папці). Користувач runner'а має бути в групі `docker`.
 2. **Env і дані — поза workspace runner'а** (`actions/checkout` видаляє все, чого немає в git, зокрема базу):
    ```sh
    mkdir -p ~/finance-env ~/finance-data/data ~/finance-data/backups

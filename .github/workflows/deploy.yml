@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, home]
+    runs-on: [self-hosted, finance]
     env:
       # .env lives on the server, outside the workspace: checkout wipes
       # untracked files. The same goes for data/ and backups/ — .env must point
