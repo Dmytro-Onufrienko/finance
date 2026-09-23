@@ -1,0 +1,10 @@
+.git
+.vscode
+bin
+node_modules
+static
+data
+backups
+*_templ.go
+.env
+finance-app-prompt.md

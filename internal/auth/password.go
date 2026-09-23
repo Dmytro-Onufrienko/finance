@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 	"unicode/utf8"
 
@@ -39,7 +40,13 @@ var hashSlots = make(chan struct{}, 1)
 
 func derive(pw string, salt []byte, p Params, n uint32) []byte {
 	hashSlots <- struct{}{}
-	defer func() { <-hashSlots }()
+	defer func() {
+		// Return the argon2 buffer to the OS right away: otherwise RSS stays at
+		// ~70 MiB after a login instead of the ~5 MiB idle baseline. One forced
+		// GC per login is negligible for two users.
+		debug.FreeOSMemory()
+		<-hashSlots
+	}()
 	return argon2.IDKey([]byte(pw), salt, p.Time, p.Memory, p.Threads, n)
 }
 
