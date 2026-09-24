@@ -14,7 +14,7 @@ func TestDashboardDemoChartDevOnly(t *testing.T) {
 			c := browser(t)
 			// prod cookies are Secure (not sent over plain-HTTP httptest), so read the
 			// dashboard with the cookie value set manually.
-			resp, _ := post(t, c, srv.URL+"/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw}})
+			resp, _ := post(t, c, srv.URL+"/login", url.Values{"username": {"alice"}, "password": {pw}})
 			var cookie string
 			for _, ck := range resp.Cookies() {
 				cookie = ck.Name + "=" + ck.Value

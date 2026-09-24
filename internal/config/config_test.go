@@ -21,7 +21,7 @@ func TestLoadDefaults(t *testing.T) {
 func TestLoadInvalid(t *testing.T) {
 	for k, v := range map[string]string{
 		"APP_ENV": "staging", "APP_BASE_PATH": "finance", "BACKUP_TIME": "25:00",
-		"SESSION_TTL": "forever", "ALLOW_REGISTRATION": "maybe", "APP_PUBLIC_URL": "/x", "TZ": "Mars/Base",
+		"SESSION_TTL": "forever", "TRUSTED_PROXY": "maybe", "APP_PUBLIC_URL": "/x", "TZ": "Mars/Base",
 	} {
 		if _, err := Load(env(map[string]string{k: v})); err == nil {
 			t.Errorf("%s=%s: expected error", k, v)

@@ -21,7 +21,6 @@ type Config struct {
 	BackupMinute      int
 	BackupKeepDaily   int
 	BackupKeepMonthly int
-	AllowRegistration bool
 	SessionTTL        time.Duration
 	SessionIdleTTL    time.Duration
 	TrustedProxy      bool
@@ -70,7 +69,6 @@ func Load(getenv func(string) string) (*Config, error) {
 		BackupDir:         get("BACKUP_DIR", "./backups"),
 		BackupKeepDaily:   getInt("BACKUP_KEEP_DAILY", 14),
 		BackupKeepMonthly: getInt("BACKUP_KEEP_MONTHLY", 12),
-		AllowRegistration: getBool("ALLOW_REGISTRATION", false),
 		SessionTTL:        getDur("SESSION_TTL", 720*time.Hour),
 		SessionIdleTTL:    getDur("SESSION_IDLE_TTL", 168*time.Hour),
 		TrustedProxy:      getBool("TRUSTED_PROXY", false),

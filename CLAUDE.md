@@ -26,7 +26,7 @@ internal/db/           Open (PRAGMA), Migrate; migrations/NNN_*.sql
 internal/auth/         паролі, сесії, rate limiter, middleware, ClientIP
 internal/backup/       VACUUM INTO + gzip + ротація + планувальник
 internal/server/       роутер, middleware, статика (хеші, gzip)
-internal/handlers/     хендлери по фічах (auth.go, register.go, pages.go, health.go)
+internal/handlers/     хендлери по фічах (auth.go, pages.go, health.go)
 internal/views/        env.go: URL()/Asset(); layouts/, pages/, components/{templui,ui}/
 web/css/app.css        Tailwind v4: токени, @theme, базові стилі
 web/ts/                main.ts + charts/ (острівці ECharts)
@@ -84,18 +84,12 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 - Паролі: argon2id, PHC-рядок, `auth.DefaultParams` (64 МиБ, t=3, p=2); при вході хеш зі застарілими параметрами перераховується. Хешування серіалізоване (1 одночасно) — кожне займає 64 МиБ, а контейнер обмежений 128 МиБ. Довжина пароля 12–128. Імена користувачів нормалізуються до нижнього регістру (SQLite NOCASE не працює для кирилиці).
 - Логін: однакова відповідь і час для «немає користувача» / «неправильний пароль» (фейкова перевірка хешу). Rate limit **in-memory** (`auth.Limiter`): 5 невдалих спроб за 15 хв по username, 20 — по IP → блок 15 хв. Ліміт по IP ширший, бо через тунель обидва користувачі можуть мати один IP, і одруківки одного не мають блокувати іншого. Обрано замість таблиці, бо 2 користувачі й один процес; рестарт скидає лічильники — прийнятно.
 - **CSRF**: `http.CrossOriginProtection` (Go 1.25+) на всіх запитах + `SameSite=Strict`. Він відхиляє state-changing запити з `Sec-Fetch-Site: cross-site/same-site` (усі сучасні браузери), а без цього заголовка — порівнює `Origin` з `Host`; origin з `APP_PUBLIC_URL` додано як довірений на випадок, якщо тунель переписує `Host`. Synchronizer-токен не потрібен.
-- Middleware: `auth.LoadUser` (користувач у context → `auth.UserFrom(ctx)`), `auth.RequireAuth` (редірект на login; для htmx — `HX-Redirect`), `auth.RedirectIfAuthed` (для login/register).
+- Middleware: `auth.LoadUser` (користувач у context → `auth.UserFrom(ctx)`), `auth.RequireAuth` (редірект на login; для htmx — `HX-Redirect`), `auth.RedirectIfAuthed` (для login).
 - Користувачі без реєстрації: `server create-user --username X` (у Docker: `make create-user USERNAME=x`). Команда друкує час хешування — ним зручно підлаштувати `DefaultParams` під сервер (~200–400 мс).
 
-### Видалення реєстрації
+### Реєстрації немає
 
-Реєстрація тимчасова й ізольована. Щоб прибрати її повністю:
-1. Видалити `internal/handlers/register.go` і `internal/views/pages/register.templ`.
-2. У `internal/server/server.go` прибрати блок `if d.Cfg.AllowRegistration { h.MountRegister(r) }`.
-3. У `internal/views/pages/login.templ` прибрати блок `if d.AllowRegistration { … }` і поле `AllowRegistration` з `LoginData` (та його заповнення в `handlers/auth.go`).
-4. Прибрати `ALLOW_REGISTRATION` з `internal/config`, `.env.example`, README; видалити `TestRegistrationDisabled` і замінити реєстрацію в `TestAuthFlow` на `auth.CreateUser`.
-
-Вимкнути без видалення коду: `ALLOW_REGISTRATION=false` (маршрути → 404, посилання зникає).
+Самореєстрацію видалено: користувачі створюються тільки командою `server create-user` (на сервері: `docker exec -it finance-finance-1 /server create-user --username X`). `/register` → 404.
 
 ## Деплой
 

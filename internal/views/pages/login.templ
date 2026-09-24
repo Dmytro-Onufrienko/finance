@@ -7,9 +7,8 @@ import (
 )
 
 type LoginData struct {
-	Username          string
-	Error             string
-	AllowRegistration bool
+	Username string
+	Error    string
 }
 
 templ Login(d LoginData) {
@@ -30,11 +29,5 @@ templ Login(d LoginData) {
 				Увійти
 			}
 		</form>
-		if d.AllowRegistration {
-			<p class="mt-6 text-center text-sm text-text-muted">
-				Немає акаунта?
-				<a href={ views.URL(ctx, "/register") } class="font-medium text-primary hover:underline">Зареєструватися</a>
-			</p>
-		}
 	}
 }

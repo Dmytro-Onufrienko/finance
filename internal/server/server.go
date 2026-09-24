@@ -96,9 +96,6 @@ func New(d Deps) (http.Handler, error) {
 			r.Use(auth.RedirectIfAuthed(homeURL))
 			r.Get("/login", h.LoginForm)
 			r.Post("/login", h.Login)
-			if d.Cfg.AllowRegistration {
-				h.MountRegister(r)
-			}
 		})
 
 		r.Group(func(r chi.Router) {

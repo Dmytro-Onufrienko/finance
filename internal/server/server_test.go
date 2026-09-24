@@ -20,7 +20,7 @@ import (
 // and env overrides.
 func newTestServer(t *testing.T, base string, env map[string]string) *httptest.Server {
 	t.Helper()
-	vars := map[string]string{"APP_BASE_PATH": base, "APP_ENV": "production", "ALLOW_REGISTRATION": "true"}
+	vars := map[string]string{"APP_BASE_PATH": base, "APP_ENV": "production"}
 	for k, v := range env {
 		vars[k] = v
 	}
@@ -41,10 +41,14 @@ func newTestServer(t *testing.T, base string, env map[string]string) *httptest.S
 		"css/app.css.gz": {Data: []byte("gz")},
 		"js/app.js":      {Data: []byte("console.log(1)")},
 	}
+	// No self-registration: users are created directly (like `server create-user`).
+	if _, err := auth.CreateUser(context.Background(), d, "Alice", pw, testParams); err != nil {
+		t.Fatal(err)
+	}
 	sessions := &auth.Sessions{DB: d, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
 	h, err := New(Deps{
 		Cfg: cfg, DB: d, Log: slog.New(slog.DiscardHandler), Static: static, Sessions: sessions,
-		Params: auth.Params{Memory: 1024, Time: 1, Threads: 1},
+		Params: testParams,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +57,8 @@ func newTestServer(t *testing.T, base string, env map[string]string) *httptest.S
 	t.Cleanup(srv.Close)
 	return srv
 }
+
+var testParams = auth.Params{Memory: 1024, Time: 1, Threads: 1}
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 

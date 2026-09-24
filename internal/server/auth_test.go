@@ -57,19 +57,10 @@ func TestAuthFlow(t *testing.T) {
 				t.Fatalf("HX-Redirect = %q", resp.Header.Get("HX-Redirect"))
 			}
 
-			// register: validation errors
-			resp, body := post(t, c, u+"/register", url.Values{"username": {" "}, "password": {""}, "confirm": {""}})
-			if resp.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, "введіть") {
-				t.Fatalf("register validation: %d", resp.StatusCode)
-			}
-			resp, _ = post(t, c, u+"/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw + "x"}})
-			if resp.StatusCode != http.StatusUnprocessableEntity {
-				t.Fatalf("mismatched confirm: %d", resp.StatusCode)
-			}
-			// register ok → logged in
-			resp, _ = post(t, c, u+"/register", url.Values{"username": {"Alice"}, "password": {pw}, "confirm": {pw}})
+			// login ok → dashboard (username is case-insensitive)
+			resp, _ = post(t, c, u+"/login", url.Values{"username": {"ALICE"}, "password": {pw}})
 			expectRedirect(t, resp, base+"/")
-			resp, body = get(t, c, u+"/")
+			resp, body := get(t, c, u+"/")
 			if resp.StatusCode != 200 || !strings.Contains(body, "alice") || !strings.Contains(body, "Дашборд") {
 				t.Fatalf("dashboard: %d", resp.StatusCode)
 			}
@@ -124,8 +115,6 @@ func TestLoginRateLimit(t *testing.T) {
 func TestRateLimitSharedIP(t *testing.T) {
 	srv := newTestServer(t, "", map[string]string{"APP_ENV": "development"})
 	c := browser(t)
-	post(t, c, srv.URL+"/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw}})
-	post(t, c, srv.URL+"/logout", nil)
 	for range 6 {
 		post(t, c, srv.URL+"/login", url.Values{"username": {"bob"}, "password": {"wrong password!!"}})
 	}
@@ -133,8 +122,8 @@ func TestRateLimitSharedIP(t *testing.T) {
 	expectRedirect(t, resp, "/")
 }
 
-func TestRegistrationDisabled(t *testing.T) {
-	srv := newTestServer(t, "/finance", map[string]string{"ALLOW_REGISTRATION": "false"})
+func TestNoRegistration(t *testing.T) {
+	srv := newTestServer(t, "/finance", nil)
 	c := browser(t)
 	if resp, _ := get(t, c, srv.URL+"/finance/register"); resp.StatusCode != 404 {
 		t.Fatalf("GET register: %d", resp.StatusCode)
@@ -143,7 +132,7 @@ func TestRegistrationDisabled(t *testing.T) {
 		t.Fatalf("POST register: %d", resp.StatusCode)
 	}
 	if _, body := get(t, c, srv.URL+"/finance/login"); strings.Contains(body, "/register") {
-		t.Fatal("login page links to register while disabled")
+		t.Fatal("login page links to register")
 	}
 }
 
@@ -169,8 +158,6 @@ func TestCSRFCrossOriginRejected(t *testing.T) {
 
 func TestProdCookieAttributes(t *testing.T) {
 	srv := newTestServer(t, "/finance", nil) // production
-	c := browser(t)
-	post(t, c, srv.URL+"/finance/register", url.Values{"username": {"alice"}, "password": {pw}, "confirm": {pw}})
 	resp, _ := post(t, &http.Client{CheckRedirect: noRedirect}, srv.URL+"/finance/login", url.Values{"username": {"alice"}, "password": {pw}})
 	sc := resp.Header.Get("Set-Cookie")
 	for _, want := range []string{"__Secure-finance_session=", "Path=/finance", "HttpOnly", "Secure", "SameSite=Strict"} {

@@ -37,7 +37,6 @@ make dev            # http://localhost:7331/finance/ — live reload
 | `BACKUP_TIME` | `03:00` | час щоденного бекапу (Europe/Kyiv) |
 | `BACKUP_KEEP_DAILY` | `14` | скільки останніх щоденних бекапів тримати |
 | `BACKUP_KEEP_MONTHLY` | `12` | скільки місячних (перший бекап місяця) |
-| `ALLOW_REGISTRATION` | `true` | вмикає `/register` (тимчасово) |
 | `SESSION_TTL` | `720h` | абсолютний строк сесії |
 | `SESSION_IDLE_TTL` | `168h` | строк сесії без активності |
 | `TRUSTED_PROXY` | `true` | брати IP клієнта з `X-Forwarded-For` |
@@ -45,13 +44,8 @@ make dev            # http://localhost:7331/finance/ — live reload
 
 ## Користувачі
 
-- Створити без реєстрації: `make create-user USERNAME=ім'я` (у контейнері; пароль вводиться без відображення). Локально: `go run ./cmd/server create-user --username ім'я`.
+- Створити: `make create-user USERNAME=ім'я` (у контейнері; пароль вводиться без відображення). Локально: `go run ./cmd/server create-user --username ім'я`.
 - Пароль: 12–128 символів. Ім'я: 3–64 символи без пробілів (літери, цифри, `._-@+`, тобто email теж підходить), без урахування регістру.
-
-### Вимкнути / видалити реєстрацію
-
-- Вимкнути: `ALLOW_REGISTRATION=false` і `docker compose up -d` — `/register` віддає 404, посилання зникає.
-- Видалити код повністю: див. розділ «Видалення реєстрації» в `CLAUDE.md` (2 файли + 2 блоки).
 
 ## Деплой
 

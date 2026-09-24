@@ -10,7 +10,7 @@ import (
 )
 
 func (h *Handlers) LoginForm(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, http.StatusOK, pages.Login(pages.LoginData{AllowRegistration: h.Cfg.AllowRegistration}))
+	h.render(w, r, http.StatusOK, pages.Login(pages.LoginData{}))
 }
 
 func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
@@ -18,7 +18,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	password := r.PostFormValue("password")
 	ip := auth.ClientIP(r)
 	ipKey, userKey := "ip:"+ip, "user:"+username
-	data := pages.LoginData{Username: username, AllowRegistration: h.Cfg.AllowRegistration}
+	data := pages.LoginData{Username: username}
 
 	if !h.IPLimiter.Allowed(ipKey) || !h.UserLimiter.Allowed(userKey) {
 		h.Log.Warn("login rate limited", "username", username, "ip", ip)
