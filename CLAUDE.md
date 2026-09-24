@@ -25,6 +25,7 @@ internal/config/       env → Config, валідація
 internal/db/           Open (PRAGMA), Migrate; migrations/NNN_*.sql
 internal/auth/         паролі, сесії, rate limiter, middleware, ClientIP
 internal/backup/       VACUUM INTO + gzip + ротація + планувальник
+internal/bonds/        ОВДП: розрахунки (calc.go), синхронізація з НБУ (nbu.go), запити з видимістю (store.go)
 internal/server/       роутер, middleware, статика (хеші, gzip)
 internal/handlers/     хендлери по фічах (auth.go, pages.go, health.go)
 internal/views/        env.go: URL()/Asset(); layouts/, pages/, components/{templui,ui}/
@@ -94,6 +95,15 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 ## Деплой
 
 Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runner `[self-hosted, finance]` (як у weather-forecast): checkout → копія `.env` з `$ENV_DIR` (дефолт `~/finance-env`) → `docker compose build` → `up -d --wait` (healthcheck) → `docker image prune`. **База й бекапи на сервері — лише поза workspace** (`HOST_DATA_DIR`, `HOST_BACKUP_DIR` в `.env`): `actions/checkout` робить `git clean -ffdx`. Проєкт compose завжди `finance` → контейнер `finance-finance-1`.
+
+## ОВДП (`internal/bonds`)
+
+- **Папір ≠ покупка.** `bonds` + `bond_payments` — довідник з НБУ (`bank.gov.ua/depo_securities?json`, лише UAH): синхронізація при старті й щодня; рядки змінюються тільки коли щось змінилося в НБУ (інакше щоденний бекап не пропускався б). `bond_lots` — покупка (9 шт. разом = один актив).
+- **Розрахунки тільки з графіка виплат НБУ**, не зі ставки: `rate_bp` (auk_proc) у багатьох паперів не збігається з купоном, купони змінюються з часом. Лоту належать виплати з датою **строго після** дати покупки; проданий лот — до дати продажу + сума продажу замість погашення.
+- Усе похідне рахується в `bonds.Summarize`/`Aggregate` і не зберігається: вкладено, разом до виплати, купони, отримано (дата ≤ сьогодні), залишилось, наступна виплата, кількість виплат, прибуток, дохідність (XIRR — float допустимий, це ставка, не гроші), реінвестовано (покупки з `funding=payouts`), вільний залишок = отримано − реінвестовано.
+- **Статус не зберігається:** `sold` (є `sold_at`), `paid` (минула дата погашення), інакше `active`.
+- **Видимість:** `group_id NULL` — особиста (лише власник), інакше спільна для групи власника. Правило — константа `visible` у store.go, використовується в усіх читаннях/записах. Спільну покупку редагує будь-хто з групи; зробити її знову особистою може лише власник. Групи: `server create-user --username X --group Назва`; міграція 002 поклала наявних користувачів в одну групу.
+- Календарні дати (`purchase_date`, `pay_date`, `maturity_date`, `sold_at`) — `YYYY-MM-DD`, порівнюються як текст.
 
 ## Бекапи
 

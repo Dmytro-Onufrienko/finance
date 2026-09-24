@@ -72,8 +72,8 @@ func Authenticate(ctx context.Context, db *sql.DB, username, password string, p 
 	}
 	var u User
 	var hash string
-	err := db.QueryRowContext(ctx, `SELECT id, username, password_hash FROM users WHERE username = ?`, username).
-		Scan(&u.ID, &u.Username, &hash)
+	err := db.QueryRowContext(ctx, `SELECT id, username, coalesce(group_id, 0), password_hash FROM users WHERE username = ?`, username).
+		Scan(&u.ID, &u.Username, &u.GroupID, &hash)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, _, _ = VerifyPassword(password, dummyHash(p), p)
 		return nil, ErrBadCredentials

@@ -24,6 +24,7 @@ import (
 	"finance"
 	"finance/internal/auth"
 	"finance/internal/backup"
+	"finance/internal/bonds"
 	"finance/internal/config"
 	"finance/internal/db"
 	"finance/internal/server"
@@ -96,6 +97,21 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	})
 
 	go newBackup(cfg, database, log).Schedule(ctx, cfg.BackupHour, cfg.BackupMinute)
+
+	// ОВДП list and payment schedules from the NBU: at startup, then daily.
+	go every(ctx, 24*time.Hour, func() {
+		list, err := bonds.FetchNBU(ctx, bonds.NBUURL)
+		if err != nil {
+			log.Error("nbu sync", "err", err)
+			return
+		}
+		n, err := bonds.SyncBonds(ctx, database, list, time.Now())
+		if err != nil {
+			log.Error("nbu sync", "err", err)
+			return
+		}
+		log.Info("nbu sync", "bonds", len(list), "changed", n)
+	})
 
 	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static, Sessions: sessions})
 	if err != nil {

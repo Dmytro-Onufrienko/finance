@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,12 +21,13 @@ import (
 // createUser: server create-user --username NAME; password is read without echo.
 func createUser(cfg *config.Config, args []string) error {
 	fs := flag.NewFlagSet("create-user", flag.ContinueOnError)
-	username := fs.String("username", "", "username (3–32 chars)")
+	username := fs.String("username", "", "username")
+	group := fs.String("group", "", "group to join (created if missing); group members see each other's shared assets")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *username == "" {
-		return errors.New("usage: server create-user --username NAME")
+		return errors.New("usage: server create-user --username NAME [--group NAME]")
 	}
 	pw, err := readPassword("Пароль: ")
 	if err != nil {
@@ -54,6 +56,26 @@ func createUser(cfg *config.Config, args []string) error {
 		return err
 	}
 	fmt.Printf("Користувача %q створено (id=%d). argon2id %+v: %v\n", *username, id, auth.DefaultParams, time.Since(start).Round(time.Millisecond))
+	if *group == "" {
+		return nil
+	}
+	return joinGroup(ctx, database, id, *group)
+}
+
+// joinGroup puts the user into the named group, creating it if needed.
+func joinGroup(ctx context.Context, database *sql.DB, userID int64, name string) error {
+	var gid int64
+	err := database.QueryRowContext(ctx, `SELECT id FROM groups WHERE name = ?`, name).Scan(&gid)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = database.QueryRowContext(ctx, `INSERT INTO groups(name) VALUES (?) RETURNING id`, name).Scan(&gid)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := database.ExecContext(ctx, `UPDATE users SET group_id = ? WHERE id = ?`, gid, userID); err != nil {
+		return err
+	}
+	fmt.Printf("Додано до групи %q.\n", name)
 	return nil
 }
 
