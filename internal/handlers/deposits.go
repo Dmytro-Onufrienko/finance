@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,21 +50,41 @@ func (h *Handlers) Deposits(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) emptyDepositForm(r *http.Request) pages.DepositFormData {
 	u := auth.UserFrom(r.Context())
 	today := h.today()
-	return pages.DepositFormData{GroupName: u.GroupName, V: pages.DepositFormValues{
+	return pages.DepositFormData{GroupName: u.GroupName, Action: "/deposits", V: pages.DepositFormValues{
 		OpenDate: today, EndDate: time.Now().In(h.Cfg.Location).AddDate(1, 0, 0).Format(time.DateOnly),
 		Mode: string(deposits.ModePayout), AutoDay: "1", Tax: "18", Levy: "5",
 		Shared: u.GroupID != 0 && views.ScopeFrom(r.Context()) == views.ScopeShared,
 	}}
 }
 
-func (h *Handlers) CreateDeposit(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+func depositFormValues(r *http.Request) pages.DepositFormValues {
 	f := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
-	v := pages.DepositFormValues{
+	return pages.DepositFormValues{
 		Bank: f("bank"), Name: f("name"), Rate: f("rate"), OpenDate: f("open_date"), EndDate: f("end_date"),
 		Amount: f("amount"), Mode: f("mode"), Auto: f("auto") != "", AutoAmount: f("auto_amount"), AutoDay: f("auto_day"),
 		Tax: f("tax"), Levy: f("levy"), Shared: f("shared") != "", Note: f("note"),
 	}
+}
+
+// formValuesOf fills the edit form from a stored deposit.
+func formValuesOf(d deposits.Deposit) pages.DepositFormValues {
+	v := pages.DepositFormValues{
+		Bank: d.Bank, Name: d.Name, Rate: views.MoneyInput(d.RateBP), OpenDate: d.OpenDate, EndDate: d.EndDate,
+		Mode: string(d.Mode), Auto: d.AutoAmount > 0, AutoDay: "1",
+		Tax: views.MoneyInput(d.TaxBP), Levy: views.MoneyInput(d.LevyBP), Shared: d.GroupID != 0, Note: d.Note,
+	}
+	if len(d.Ops) > 0 {
+		v.Amount = views.MoneyInput(d.Ops[0].Amount)
+	}
+	if d.AutoAmount > 0 {
+		v.AutoAmount, v.AutoDay = views.MoneyInput(d.AutoAmount), strconv.Itoa(d.AutoDay)
+	}
+	return v
+}
+
+func (h *Handlers) CreateDeposit(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	v := depositFormValues(r)
 	in, errs := validateDeposit(v)
 	if len(errs) == 0 {
 		id, err := deposits.Create(ctx, h.DB, depViewer(r), in)
@@ -79,7 +100,7 @@ func (h *Handlers) CreateDeposit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	d := pages.DepositFormData{V: v, Errors: errs, GroupName: auth.UserFrom(ctx).GroupName}
+	d := pages.DepositFormData{V: v, Errors: errs, GroupName: auth.UserFrom(ctx).GroupName, Action: "/deposits"}
 	if r.Header.Get("HX-Request") == "true" {
 		h.render(w, r, http.StatusUnprocessableEntity, pages.DepositForm(d))
 		return
@@ -98,8 +119,8 @@ func percentBP(s string) (int64, bool) {
 func validateDeposit(v pages.DepositFormValues) (deposits.Input, map[string]string) {
 	errs := map[string]string{}
 	in := deposits.Input{Bank: v.Bank, Name: v.Name, OpenDate: v.OpenDate, EndDate: v.EndDate, Mode: deposits.Mode(v.Mode), Shared: v.Shared, Note: v.Note}
-	if v.Bank == "" || utf8.RuneCountInString(v.Bank) > 64 {
-		errs["bank"] = "Оберіть банк"
+	if !slices.Contains(pages.DepositBanks, v.Bank) {
+		errs["bank"] = "Оберіть банк зі списку"
 	}
 	if utf8.RuneCountInString(v.Name) > 100 {
 		errs["name"] = "Не більше 100 символів"
@@ -174,30 +195,97 @@ func (h *Handlers) depositFromURL(w http.ResponseWriter, r *http.Request) (depos
 	return d, true
 }
 
+func depositPath(id int64) string { return "/deposits/" + strconv.FormatInt(id, 10) }
+
+// depositPage builds the page with defaults; callers override what they need.
+func (h *Handlers) depositPage(r *http.Request, d deposits.Deposit) pages.DepositPageData {
+	today := h.today()
+	return pages.DepositPageData{
+		D: d, S: deposits.Summarize(d, today), Today: today,
+		Op: pages.OpFormValues{Date: today, Kind: "topup"}, Close: pages.OpFormValues{Date: today},
+		Edit: pages.DepositFormData{V: formValuesOf(d), GroupName: auth.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)},
+	}
+}
+
 // Deposit shows one deposit with its bank-style statement.
 func (h *Handlers) Deposit(w http.ResponseWriter, r *http.Request) {
 	d, ok := h.depositFromURL(w, r)
 	if !ok {
 		return
 	}
-	today := h.today()
-	h.render(w, r, http.StatusOK, pages.Deposit(pages.DepositPageData{
-		D: d, S: deposits.Summarize(d, today), Today: today,
-		Op: pages.OpFormValues{Date: today, Kind: "topup"}, Close: pages.OpFormValues{Date: today},
-	}))
+	p := h.depositPage(r, d)
+	if show := r.URL.Query().Get("show"); pages.ValidFilter(show) {
+		p.Show = show
+	}
+	h.render(w, r, http.StatusOK, pages.Deposit(p))
 }
 
 func (h *Handlers) renderDepositErrors(w http.ResponseWriter, r *http.Request, d deposits.Deposit, op, closeV pages.OpFormValues, errs map[string]string) {
-	today := h.today()
-	if op.Date == "" {
-		op = pages.OpFormValues{Date: today, Kind: "topup"}
+	p := h.depositPage(r, d)
+	if op.Date != "" {
+		p.Op = op
 	}
-	if closeV.Date == "" {
-		closeV.Date = today
+	if closeV.Date != "" {
+		p.Close = closeV
 	}
-	h.render(w, r, http.StatusUnprocessableEntity, pages.Deposit(pages.DepositPageData{
-		D: d, S: deposits.Summarize(d, today), Today: today, Op: op, Close: closeV, Errors: errs,
-	}))
+	p.Errors = errs
+	h.render(w, r, http.StatusUnprocessableEntity, pages.Deposit(p))
+}
+
+// UpdateDeposit saves the edit form (htmx modal or plain POST).
+func (h *Handlers) UpdateDeposit(w http.ResponseWriter, r *http.Request) {
+	d, ok := h.depositFromURL(w, r)
+	if !ok {
+		return
+	}
+	v := depositFormValues(r)
+	in, errs := validateDeposit(v)
+	if len(errs) == 0 {
+		err := deposits.Update(r.Context(), h.DB, depViewer(r), d.ID, in)
+		switch {
+		case errors.Is(err, deposits.ErrNoGroup):
+			errs["form"] = err.Error()
+		case errors.Is(err, deposits.ErrNotFound):
+			errs["form"] = "Зробити спільний депозит особистим може лише той, хто його відкрив"
+		case err != nil:
+			h.serverError(w, r, err)
+			return
+		default:
+			h.redirect(w, r, depositPath(d.ID))
+			return
+		}
+	}
+	f := pages.DepositFormData{V: v, Errors: errs, GroupName: auth.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)}
+	if r.Header.Get("HX-Request") == "true" {
+		h.render(w, r, http.StatusUnprocessableEntity, pages.DepositForm(f))
+		return
+	}
+	h.render(w, r, http.StatusUnprocessableEntity, pages.DepositFormPage(f))
+}
+
+// DeleteDepositOp removes one operation (not the opening one — edit that instead).
+func (h *Handlers) DeleteDepositOp(w http.ResponseWriter, r *http.Request) {
+	d, ok := h.depositFromURL(w, r)
+	if !ok {
+		return
+	}
+	opID, err := strconv.ParseInt(chi.URLParam(r, "op"), 10, 64)
+	if err != nil || len(d.Ops) == 0 || d.Ops[0].ID == opID {
+		http.NotFound(w, r)
+		return
+	}
+	if err := deposits.DeleteOperation(r.Context(), h.DB, depViewer(r), d.ID, opID); errors.Is(err, deposits.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
+	back := depositPath(d.ID)
+	if show := r.PostFormValue("show"); show != "" && pages.ValidFilter(show) {
+		back += "?show=" + show
+	}
+	h.redirect(w, r, back)
 }
 
 // AddDepositOp records a manual top-up or withdrawal.
@@ -215,8 +303,12 @@ func (h *Handlers) AddDepositOp(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !validDate(v.Date):
 		errs["op_date"] = "Вкажіть дату"
-	case v.Date < d.OpenDate || v.Date > d.EndDate:
-		errs["op_date"] = "Дата має бути в межах строку депозиту"
+	case v.Date > h.today():
+		errs["op_date"] = "Дата не може бути в майбутньому"
+	case v.Date < d.OpenDate:
+		errs["op_date"] = "Раніше дати відкриття (" + views.Date(d.OpenDate) + "). Якщо депозит відкрили раніше — виправте дату в «Редагувати»"
+	case v.Date > d.EndDate:
+		errs["op_date"] = "Після закінчення строку депозиту (" + views.Date(d.EndDate) + ")"
 	}
 	if v.Kind == "withdraw" {
 		amount = -amount
@@ -282,5 +374,5 @@ func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, path string)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, to, http.StatusSeeOther)
+	http.Redirect(w, r, to, http.StatusSeeOther) //nolint:gosec // callers pass app paths; query values are whitelisted
 }

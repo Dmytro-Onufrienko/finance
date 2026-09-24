@@ -7,8 +7,14 @@ import (
 	"finance/internal/views/layouts"
 )
 
-// Banks offered in the purchase form (badge colors: bankTone).
-var Banks = []string{"Sens Bank", "ICU", "Інжур", "ПриватБанк", "monobank", "Ощадбанк", "Укргазбанк", "Райффайзен Банк", "Інший"}
+// BondSellers: banks and brokers that sell ОВДП (badge colors: bankTone).
+var BondSellers = []string{"Sens Bank", "ICU", "Інжур", "ПриватБанк", "monobank", "Ощадбанк", "Укргазбанк", "Райффайзен Банк", "Інший"}
+
+// DepositBanks: banks only — brokers don't take deposits.
+var DepositBanks = []string{
+	"monobank", "ПриватБанк", "Ощадбанк", "ПУМБ", "Укргазбанк", "Райффайзен Банк", "Sens Bank",
+	"А-Банк", "OTP Bank", "Укрсиббанк", "Кредобанк", "ТАСкомбанк", "Інший",
+}
 
 // LotFormValues holds raw form input, so it can be re-rendered on errors.
 type LotFormValues struct {
@@ -43,9 +49,9 @@ func bondOptions(bs []bonds.Bond) []ui.Option {
 	return opts
 }
 
-func bankOptions() []ui.Option {
-	opts := make([]ui.Option, len(Banks))
-	for i, b := range Banks {
+func bankOptions(list []string) []ui.Option {
+	opts := make([]ui.Option, len(list))
+	for i, b := range list {
 		opts[i] = ui.Option{Value: b, Label: b}
 	}
 	return opts
@@ -73,7 +79,7 @@ templ LotForm(d LotFormData) {
 			@ui.Select(ui.SelectProps{ID: "lot-isin", Name: "isin", Placeholder: "Оберіть облігацію", Options: bondOptions(d.Bonds), Selected: d.V.ISIN, HasError: d.Errors["isin"] != "", Searchable: true})
 		}
 		@ui.FormField(ui.FormFieldProps{For: "lot-bank", Label: "Банк / брокер", Error: d.Errors["bank"], Required: true}) {
-			@ui.Select(ui.SelectProps{ID: "lot-bank", Name: "bank", Placeholder: "Оберіть банк", Options: bankOptions(), Selected: d.V.Bank, HasError: d.Errors["bank"] != ""})
+			@ui.Select(ui.SelectProps{ID: "lot-bank", Name: "bank", Placeholder: "Оберіть банк", Options: bankOptions(BondSellers), Selected: d.V.Bank, HasError: d.Errors["bank"] != ""})
 		}
 		<div class="grid gap-4 sm:grid-cols-2">
 			@ui.FormField(ui.FormFieldProps{For: "lot-quantity", Label: "Кількість, шт.", Error: d.Errors["quantity"], Required: true}) {

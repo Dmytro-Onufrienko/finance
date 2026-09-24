@@ -5,7 +5,7 @@ import "testing"
 func base(mode Mode) Deposit {
 	return Deposit{
 		RateBP: 1200, OpenDate: "2026-01-10", EndDate: "2027-01-10", Mode: mode, TaxBP: 1800, LevyBP: 500,
-		Ops: []Op{{"2026-01-10", 1_000_000}},
+		Ops: []Op{{Date: "2026-01-10", Amount: 1_000_000}},
 	} // 10 000 ₴
 }
 
@@ -64,7 +64,7 @@ func TestPayAtEnd(t *testing.T) {
 func TestAutoTopUpAndWithdrawal(t *testing.T) {
 	d := base(ModePayout)
 	d.AutoAmount, d.AutoDay, d.AutoFrom = 100_000, 31, "2026-02-01" // 1000 ₴ on the 31st / last day
-	d.Ops = append(d.Ops, Op{"2026-03-15", -200_000})
+	d.Ops = append(d.Ops, Op{Date: "2026-03-15", Amount: -200_000})
 	s := Summarize(d, "2026-05-01")
 	var dates []string
 	for _, e := range s.Events {
@@ -111,7 +111,7 @@ func TestPayoutDayClamp(t *testing.T) {
 	// months; the first one a month after opening (nothing accrued before)
 	d := Deposit{
 		RateBP: 1000, OpenDate: "2026-01-30", EndDate: "2026-06-30", Mode: ModePayout, TaxBP: 1800, LevyBP: 500,
-		Ops: []Op{{"2026-01-30", 1_000_000}},
+		Ops: []Op{{Date: "2026-01-30", Amount: 1_000_000}},
 	}
 	var days []string
 	for _, e := range Summarize(d, "2026-01-30").Events {

@@ -21,7 +21,7 @@ templ Modal(p ModalProps) {
 				@p.Trigger
 			}
 		}
-		@dialog.Content(dialog.ContentProps{Class: "rounded-2xl bg-surface border"}) {
+		@dialog.Content(dialog.ContentProps{Class: "rounded-2xl bg-surface border max-h-[90dvh] overflow-y-auto"}) {
 			@dialog.Header() {
 				@dialog.Title() {
 					{ p.Title }

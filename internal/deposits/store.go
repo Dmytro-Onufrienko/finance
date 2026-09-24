@@ -80,7 +80,7 @@ func Get(ctx context.Context, db *sql.DB, v Viewer, id int64) (Deposit, error) {
 }
 
 func ops(ctx context.Context, db *sql.DB, id int64) ([]Op, error) {
-	rows, err := db.QueryContext(ctx, `SELECT op_date, amount FROM deposit_operations WHERE deposit_id = ? ORDER BY op_date, id`, id)
+	rows, err := db.QueryContext(ctx, `SELECT id, op_date, amount FROM deposit_operations WHERE deposit_id = ? ORDER BY op_date, id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func ops(ctx context.Context, db *sql.DB, id int64) ([]Op, error) {
 	var out []Op
 	for rows.Next() {
 		var o Op
-		if err := rows.Scan(&o.Date, &o.Amount); err != nil {
+		if err := rows.Scan(&o.ID, &o.Date, &o.Amount); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -150,6 +150,47 @@ func Create(ctx context.Context, db *sql.DB, v Viewer, in Input) (int64, error) 
 		return 0, err
 	}
 	return id, tx.Commit()
+}
+
+// Update edits a visible deposit. The opening operation (the earliest one)
+// follows the new opening date and amount. Only the owner can make a shared
+// deposit personal again (it would vanish from the editor's view otherwise).
+func Update(ctx context.Context, db *sql.DB, v Viewer, id int64, in Input) error {
+	var group any
+	if in.Shared {
+		if v.GroupID == 0 {
+			return ErrNoGroup
+		}
+		group = v.GroupID
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after commit
+	res, err := tx.ExecContext(ctx, `UPDATE deposits AS d SET
+		group_id = ?, bank = ?, name = ?, rate_bp = ?, open_date = ?, end_date = ?, interest_mode = ?, tax_bp = ?, levy_bp = ?,
+		auto_amount = ?, auto_day = ?, auto_from = ?, note = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		WHERE d.id = ? AND `+visible+` AND (? IS NOT NULL OR d.owner_id = ?)`,
+		group, in.Bank, in.Name, in.RateBP, in.OpenDate, in.EndDate, in.Mode, in.TaxBP, in.LevyBP,
+		nullable(in.AutoAmount), nullable(in.AutoDay), nullable(in.AutoFrom), in.Note,
+		id, v.UserID, v.GroupID, group, v.UserID)
+	if err := affected(res, err); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE deposit_operations SET op_date = ?, amount = ?
+		WHERE id = (SELECT id FROM deposit_operations WHERE deposit_id = ? ORDER BY op_date, id LIMIT 1)`,
+		in.OpenDate, in.Amount, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteOperation removes one manual operation of a visible deposit.
+func DeleteOperation(ctx context.Context, db *sql.DB, v Viewer, id, opID int64) error {
+	res, err := db.ExecContext(ctx, `DELETE FROM deposit_operations WHERE id = ? AND deposit_id =
+		(SELECT d.id FROM deposits d WHERE d.id = ? AND `+visible+`)`, opID, id, v.UserID, v.GroupID)
+	return affected(res, err)
 }
 
 // AddOperation records a manual top-up (amount > 0) or withdrawal (< 0).

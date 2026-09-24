@@ -17,6 +17,43 @@ type DepositPageData struct {
 	Op     OpFormValues // re-rendered values of the operation form
 	Close  OpFormValues // re-rendered values of the closing form
 	Errors map[string]string
+	Edit   DepositFormData // edit form (modal)
+	Show   string          // statement filter: "" (all) | topups | interest | payouts
+}
+
+// Statement filters, in display order.
+var stmtFilters = []struct{ Key, Label string }{
+	{"", "Усі"}, {"topups", "Поповнення"}, {"interest", "Нарахування й податки"}, {"payouts", "Виплати"},
+}
+
+// ValidFilter reports whether show is a known statement filter.
+func ValidFilter(show string) bool {
+	for _, f := range stmtFilters {
+		if f.Key == show {
+			return true
+		}
+	}
+	return false
+}
+
+func (d DepositPageData) filterURL(ctx context.Context, show string) string {
+	if show == "" {
+		return d.url(ctx, "")
+	}
+	return d.url(ctx, "?show="+show)
+}
+
+// shown applies the statement filter.
+func shown(e deposits.Event, show string) bool {
+	switch show {
+	case "topups":
+		return e.Kind == deposits.KindTopUp || e.Kind == deposits.KindWithdraw
+	case "interest":
+		return e.Kind == deposits.KindAccrual
+	case "payouts":
+		return e.Kind == deposits.KindPayout || e.Kind == deposits.KindCapitalize || e.Kind == deposits.KindReturn || e.Kind == deposits.KindClose
+	}
+	return true
 }
 
 type OpFormValues struct {
@@ -51,7 +88,10 @@ func eventLines(e deposits.Event) []stmtLine {
 	switch e.Kind {
 	case deposits.KindTopUp:
 		name := "Поповнення депозиту"
-		if e.Auto {
+		switch {
+		case e.Opening:
+			name = "Відкриття депозиту"
+		case e.Auto:
 			name = "Автопоповнення"
 		}
 		return []stmtLine{{name, e.Amount, ""}}
@@ -76,10 +116,10 @@ func eventLines(e deposits.Event) []stmtLine {
 }
 
 // pastEvents splits the statement into what happened (past) and the projection.
-func pastEvents(evs []deposits.Event, past bool) []deposits.Event {
+func pastEvents(evs []deposits.Event, past bool, show string) []deposits.Event {
 	var out []deposits.Event
 	for _, e := range evs {
-		if e.Past == past {
+		if e.Past == past && shown(e, show) {
 			out = append(out, e)
 		}
 	}
@@ -102,7 +142,10 @@ templ Deposit(d DepositPageData) {
 				Депозити
 			</a>
 		</div>
-		@ui.PageHeader(d.D.Bank+" · "+views.PercentBP(d.D.RateBP), views.Date(d.D.OpenDate)+" — "+views.Date(d.D.EndDate)+" · "+modeLabel(d.D.Mode), ui.BadgeText(tone, label))
+		@ui.PageHeader(d.D.Bank+" · "+views.PercentBP(d.D.RateBP), views.Date(d.D.OpenDate)+" — "+views.Date(d.D.EndDate)+" · "+modeLabel(d.D.Mode), headerActions(tone, label))
+		@ui.Modal(ui.ModalProps{ID: "edit-deposit", Title: "Редагувати депозит"}) {
+			@DepositForm(d.Edit)
+		}
 		<div class="space-y-8">
 			@ui.Grid(4) {
 				@ui.StatCard(ui.StatCardProps{Title: "Тіло", Value: views.Money(d.S.Principal), Caption: "внесено " + views.Money(d.S.Contributed), Icon: "piggy-bank"})
@@ -116,24 +159,42 @@ templ Deposit(d DepositPageData) {
 						<h2 id="statement" class="text-lg font-semibold">Операції</h2>
 						<span class="text-xs text-text-muted">прогноз — без нових ручних поповнень</span>
 					</div>
-					@stmtTable(pastEvents(d.S.Events, true))
-					if future := pastEvents(d.S.Events, false); len(future) > 0 {
+					<nav class="flex flex-wrap gap-1" aria-label="Фільтр операцій">
+						for _, f := range stmtFilters {
+							<a
+								href={ d.filterURL(ctx, f.Key) }
+								if f.Key == d.Show {
+									aria-current="page"
+								}
+								class={ "rounded-lg px-3 py-1.5 text-sm", templ.KV("bg-primary/15 text-primary font-medium", f.Key == d.Show), templ.KV("text-text-muted hover:bg-surface-2 hover:text-text", f.Key != d.Show) }
+							>{ f.Label }</a>
+						}
+					</nav>
+					if past := pastEvents(d.S.Events, true, d.Show); len(past) > 0 {
+						@stmtTable(d, past)
+					} else {
+						<p class="rounded-2xl border bg-surface px-4 py-6 text-center text-sm text-text-muted">Таких операцій ще не було.</p>
+					}
+					if future := pastEvents(d.S.Events, false, d.Show); len(future) > 0 {
 						<details class="group rounded-2xl border bg-surface/50">
 							<summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm text-text-muted hover:text-text">
 								<span>Прогноз до кінця строку · { strconv.Itoa(len(future)) } операцій</span>
 								@ui.Icon("chevron-down", "size-4 transition-transform group-open:rotate-180")
 							</summary>
 							<div class="p-2 pt-0 opacity-60">
-								@stmtTable(future)
+								@stmtTable(d, future)
 							</div>
 						</details>
 					}
 				</section>
 				<aside class="space-y-6">
-					if d.S.Status == deposits.StatusActive {
-						@ui.Card(ui.CardProps{Title: "Поповнення / зняття"}) {
+					@ui.Card(ui.CardProps{Title: "Поповнення"}) {
+						<div class="space-y-5">
+							@opsList(d)
 							@opForm(d)
-						}
+						</div>
+					}
+					if d.S.Status == deposits.StatusActive {
 						@ui.Card(ui.CardProps{Title: "Закрити достроково", Description: "Вкажіть дату й суму, яку фактично отримали."}) {
 							@closeForm(d)
 						}
@@ -168,16 +229,16 @@ templ Deposit(d DepositPageData) {
 }
 
 templ opForm(d DepositPageData) {
-	<form method="post" action={ d.url(ctx, "/ops") } class="space-y-3" novalidate>
+	<form method="post" action={ d.url(ctx, "/ops") } class="space-y-3 border-t pt-4" novalidate>
 		@ui.RadioCards("kind", d.Op.Kind, []ui.RadioOption{{Value: "topup", Label: "Поповнення"}, {Value: "withdraw", Label: "Зняття"}})
-		@ui.FormField(ui.FormFieldProps{For: "op-date", Label: "Дата", Error: d.Errors["op_date"]}) {
-			@ui.Input(ui.InputProps{ID: "op-date", Name: "date", Type: "date", Value: d.Op.Date, HasError: d.Errors["op_date"] != ""})
+		@ui.FormField(ui.FormFieldProps{For: "op-date", Label: "Дата", Hint: "сьогодні або коли поповнювали насправді", Error: d.Errors["op_date"]}) {
+			@ui.Input(ui.InputProps{ID: "op-date", Name: "date", Type: "date", Value: d.Op.Date, HasError: d.Errors["op_date"] != "", Attrs: templ.Attributes{"max": d.Today}})
 		}
 		@ui.FormField(ui.FormFieldProps{For: "op-amount", Label: "Сума, ₴", Error: d.Errors["op_amount"]}) {
 			@ui.Input(ui.InputProps{ID: "op-amount", Name: "amount", Value: d.Op.Amount, Placeholder: "1000", HasError: d.Errors["op_amount"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
 		}
 		@ui.Button(ui.ButtonProps{Type: "submit", FullWidth: true, IconLeft: "plus"}) {
-			Додати операцію
+			Додати
 		}
 	</form>
 }
@@ -196,7 +257,7 @@ templ closeForm(d DepositPageData) {
 	</form>
 }
 
-templ stmtTable(events []deposits.Event) {
+templ stmtTable(d DepositPageData, events []deposits.Event) {
 	@ui.Table() {
 		@ui.THead() {
 			@ui.TR() {
@@ -212,6 +273,7 @@ templ stmtTable(events []deposits.Event) {
 				@ui.TH(true) {
 					Підсумкова сума
 				}
+				<th class="w-10"><span class="sr-only">Дії</span></th>
 			}
 		}
 		@ui.TBody() {
@@ -231,9 +293,61 @@ templ stmtTable(events []deposits.Event) {
 								{ views.MoneyFull(e.Balance) }
 							}
 						</td>
+						<td class="pr-2 py-1 text-right">
+							if e.OpID != 0 && !e.Opening {
+								@deleteOpButton(d, e.OpID)
+							}
+						</td>
 					</tr>
 				}
 			}
 		}
 	}
+}
+
+templ headerActions(tone ui.Tone, label string) {
+	@ui.BadgeText(tone, label)
+	@ui.ModalTrigger("edit-deposit") {
+		@ui.Button(ui.ButtonProps{Variant: ui.ButtonSecondary, Size: ui.SizeSm, IconLeft: "pencil"}) {
+			Редагувати
+		}
+	}
+}
+
+templ opsList(d DepositPageData) {
+	if len(d.D.Ops) == 0 {
+		<p class="text-sm text-text-muted">Операцій немає.</p>
+	} else {
+		<ul class="divide-y text-sm">
+			for i, o := range d.D.Ops {
+				<li class="flex items-center justify-between gap-2 py-1.5">
+					<span class="tabular-nums text-text-muted">{ views.Date(o.Date) }</span>
+					<span class="flex-1 text-right tabular-nums">
+						{ signed(o.Amount) }
+						if i == 0 {
+							<span class="text-xs text-text-muted">відкриття</span>
+						}
+					</span>
+					if i > 0 {
+						@deleteOpButton(d, o.ID)
+					} else {
+						<span class="size-7"></span>
+					}
+				</li>
+			}
+		</ul>
+		<p class="mt-1 text-xs text-text-muted">Відкриття змінюється в «Редагувати».</p>
+	}
+}
+
+// deleteOpButton removes one stored operation; the filter survives the round trip.
+templ deleteOpButton(d DepositPageData, opID int64) {
+	<form method="post" action={ d.url(ctx, "/ops/"+strconv.FormatInt(opID, 10)+"/delete") } class="inline">
+		if d.Show != "" {
+			<input type="hidden" name="show" value={ d.Show }/>
+		}
+		<button type="submit" class="grid place-items-center size-7 rounded-lg text-text-muted hover:bg-surface-2 hover:text-danger cursor-pointer" aria-label="Видалити операцію" title="Видалити">
+			@ui.Icon("x", "size-4")
+		</button>
+	</form>
 }

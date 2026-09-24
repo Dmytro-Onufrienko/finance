@@ -91,3 +91,44 @@ func TestStore(t *testing.T) {
 		t.Fatal("operations must be deleted with the deposit")
 	}
 }
+
+func TestUpdateAndDeleteOp(t *testing.T) {
+	ctx := context.Background()
+	d, a, b, _ := fixture(t)
+	// created with wrong defaults (opened "today"), as happens in real life
+	in := Input{Bank: "monobank", RateBP: 1600, OpenDate: "2026-09-24", EndDate: "2027-09-24", Mode: ModePayout, TaxBP: 1800, LevyBP: 500, Amount: 100000, Shared: true}
+	id, err := Create(ctx, d, a, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.OpenDate, in.EndDate = "2026-05-12", "2028-05-12"
+	if err := Update(ctx, d, b, id, in); err != nil { // group member may edit a shared deposit
+		t.Fatal(err)
+	}
+	dep, _ := Get(ctx, d, a, id)
+	if dep.OpenDate != "2026-05-12" || len(dep.Ops) != 1 || dep.Ops[0].Date != "2026-05-12" {
+		t.Fatalf("opening op must follow the new opening date: %+v", dep)
+	}
+	in.Shared = false
+	if err := Update(ctx, d, b, id, in); !errors.Is(err, ErrNotFound) {
+		t.Fatal("non-owner made a shared deposit personal")
+	}
+
+	for _, date := range []string{"2026-05-25", "2026-05-29"} {
+		if err := AddOperation(ctx, d, a, id, date, 5600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	dep, _ = Get(ctx, d, a, id)
+	if err := DeleteOperation(ctx, d, a, id, dep.Ops[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteOperation(ctx, d, a, id+100, dep.Ops[2].ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("deleted an operation through a wrong deposit id")
+	}
+	dep, _ = Get(ctx, d, a, id)
+	if len(dep.Ops) != 2 {
+		t.Fatalf("ops left %d", len(dep.Ops))
+	}
+}

@@ -38,6 +38,7 @@ const (
 )
 
 type Op struct {
+	ID     int64
 	Date   string
 	Amount int64 // > 0 top-up, < 0 withdrawal
 }
@@ -86,6 +87,8 @@ type Event struct {
 	Levy     int64  // accrual: military levy
 	From, To string // accrual period
 	Auto     bool   // automatic top-up
+	Opening  bool   // the first top-up: opening the deposit
+	OpID     int64  // stored operation this event comes from (0 = generated)
 	Balance  int64  // principal + posted, not yet paid interest
 	Past     bool   // Date <= today
 }
@@ -159,7 +162,7 @@ func (d Deposit) contributions(last string) []Event {
 		if o.Amount < 0 {
 			k = KindWithdraw
 		}
-		evs = append(evs, Event{Date: o.Date, Kind: k, Amount: abs(o.Amount)})
+		evs = append(evs, Event{Date: o.Date, Kind: k, Amount: abs(o.Amount), OpID: o.ID})
 	}
 	if d.AutoAmount > 0 && d.AutoFrom != "" {
 		from := parse(d.AutoFrom)
@@ -175,6 +178,9 @@ func (d Deposit) contributions(last string) []Event {
 		}
 	}
 	slices.SortStableFunc(evs, func(a, b Event) int { return compare(a.Date, b.Date) })
+	if len(evs) > 0 && evs[0].Kind == KindTopUp {
+		evs[0].Opening = true
+	}
 	return evs
 }
 

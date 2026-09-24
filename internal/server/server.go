@@ -107,6 +107,8 @@ func New(d Deps) (http.Handler, error) {
 			r.Get("/deposits", h.Deposits)
 			r.Post("/deposits", h.CreateDeposit)
 			r.Get("/deposits/{id}", h.Deposit)
+			r.Post("/deposits/{id}", h.UpdateDeposit)
+			r.Post("/deposits/{id}/ops/{op}/delete", h.DeleteDepositOp)
 			r.Post("/deposits/{id}/ops", h.AddDepositOp)
 			r.Post("/deposits/{id}/close", h.CloseDeposit)
 			r.Post("/deposits/{id}/delete", h.DeleteDeposit)

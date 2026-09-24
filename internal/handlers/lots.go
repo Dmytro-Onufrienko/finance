@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -83,8 +84,8 @@ func (h *Handlers) validateLot(r *http.Request, v pages.LotFormValues) (bonds.Lo
 	} else {
 		bond = b
 	}
-	if v.Bank == "" || utf8.RuneCountInString(v.Bank) > 64 {
-		errs["bank"] = "Оберіть банк"
+	if !slices.Contains(pages.BondSellers, v.Bank) {
+		errs["bank"] = "Оберіть банк або брокера зі списку"
 	}
 	if q, err := strconv.ParseInt(v.Quantity, 10, 64); err != nil || q < 1 || q > 1_000_000 {
 		errs["quantity"] = "Ціле число від 1"
