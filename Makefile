@@ -32,6 +32,9 @@ dev dev-templ: export BACKUP_DIR := ./backups
 dev dev-templ: export TRUSTED_PROXY := false
 dev dev-templ: export APP_PUBLIC_URL :=
 dev: assets
+	@# A server left over from a previous run (its own process group survives
+	@# Ctrl+C) would keep the port and serve stale code — stop it first.
+	@lsof -nP -t -iTCP$(APP_ADDR) -sTCP:LISTEN | xargs kill 2>/dev/null || true
 	$(MAKE) -j3 dev-templ dev-css dev-js
 
 dev-templ:

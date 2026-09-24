@@ -87,6 +87,11 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if !cfg.IsProd() {
+		// dev: read CSS/JS from disk — the embedded copy is frozen at build time
+		// and can catch a half-written file from the tailwind/esbuild watchers.
+		static = os.DirFS("static")
+	}
 	sessions := &auth.Sessions{DB: database, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
 	go every(ctx, time.Hour, func() {
 		if n, err := sessions.Cleanup(ctx); err != nil {
