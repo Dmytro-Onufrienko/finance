@@ -32,7 +32,7 @@ func TestDashboardEmpty(t *testing.T) {
 			for _, ck := range resp.Cookies() { // prod cookie is Secure: pass it manually over http
 				cookie = ck.Name + "=" + ck.Value
 			}
-			resp, body := get(t, c, srv.URL+"/", "Cookie", cookie)
+			resp, body := get(t, c, srv.URL+"/bonds", "Cookie", cookie)
 			if resp.StatusCode != 200 || !strings.Contains(body, "Тут з&#39;явиться ваш портфель ОВДП") || !strings.Contains(body, "Вийти") {
 				t.Fatalf("dashboard: %d", resp.StatusCode)
 			}
@@ -87,7 +87,7 @@ func TestDashboardScopes(t *testing.T) {
 
 	c := login(t, srv)
 	// default view for a group member: shared
-	_, body := get(t, c, srv.URL+"/")
+	_, body := get(t, c, srv.URL+"/bonds")
 	// (bank names also appear in the add-form select, so lots are told apart by quantity)
 	for _, want := range []string{"Зоопарк", "bob", "5 шт.", "UA4000190961", "Виплати на 12 місяців", `data-chart="bar"`} {
 		if !strings.Contains(body, want) {
@@ -101,7 +101,7 @@ func TestDashboardScopes(t *testing.T) {
 	// switch to personal
 	resp, _ := post(t, c, srv.URL+"/scope", url.Values{"scope": {"personal"}})
 	expectRedirect(t, resp, "/")
-	_, body = get(t, c, srv.URL+"/")
+	_, body = get(t, c, srv.URL+"/bonds")
 	if !strings.Contains(body, "3 шт.") || strings.Contains(body, "5 шт.") {
 		t.Error("personal view shows the wrong lots")
 	}

@@ -4,12 +4,10 @@
 package bonds
 
 import (
-	"math"
 	"slices"
-	"time"
-)
 
-const dateLayout = "2006-01-02"
+	"finance/internal/fin"
+)
 
 const (
 	TypeCoupon     = "coupon"
@@ -151,7 +149,7 @@ func Summarize(l Lot, today string) Summary {
 	s.PaymentsTotal = len(s.Flows)
 	s.Total = s.Coupons + s.Principal
 	s.Profit = s.Total - s.Invested
-	s.Yield, s.YieldOK = xirr(append([]flow{{l.PurchaseDate, -float64(s.Invested)}}, flowsOf(s.Flows)...))
+	s.Yield, s.YieldOK = fin.XIRR(append([]fin.Flow{{Date: l.PurchaseDate, Amount: -float64(s.Invested)}}, flowsOf(s.Flows)...))
 	return s
 }
 
@@ -182,7 +180,7 @@ type Portfolio struct {
 
 func Aggregate(lots []Lot, sums []Summary) Portfolio {
 	var p Portfolio
-	var flows []flow
+	var flows []fin.Flow
 	for i, l := range lots {
 		s := sums[i]
 		p.Lots++
@@ -194,80 +192,20 @@ func Aggregate(lots []Lot, sums []Summary) Portfolio {
 		if l.Funding == FundingPayouts {
 			p.Reinvested += s.Invested
 		}
-		flows = append(flows, flow{l.PurchaseDate, -float64(s.Invested)})
+		flows = append(flows, fin.Flow{Date: l.PurchaseDate, Amount: -float64(s.Invested)})
 		flows = append(flows, flowsOf(s.Flows)...)
 	}
 	p.Free = p.Received - p.Reinvested
-	p.Yield, p.YieldOK = xirr(flows)
+	p.Yield, p.YieldOK = fin.XIRR(flows)
 	return p
 }
 
-// --- XIRR ------------------------------------------------------------------
-// Yield is a ratio, not money, so float64 is fine here.
-
-type flow struct {
-	date   string
-	amount float64
-}
-
-func flowsOf(cs []Cashflow) []flow {
-	out := make([]flow, 0, len(cs))
+func flowsOf(cs []Cashflow) []fin.Flow {
+	out := make([]fin.Flow, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, flow{c.Date, float64(c.Amount())})
+		out = append(out, fin.Flow{Date: c.Date, Amount: float64(c.Amount())})
 	}
 	return out
-}
-
-// xirr finds the annual rate r where Σ amount / (1+r)^(days/365) = 0,
-// by bisection (robust, monotonic for invest-then-receive flows).
-func xirr(fs []flow) (float64, bool) {
-	if len(fs) < 2 {
-		return 0, false
-	}
-	t0, err := time.Parse(dateLayout, fs[0].date)
-	if err != nil {
-		return 0, false
-	}
-	years := make([]float64, len(fs))
-	var pos, neg bool
-	for _, f := range fs {
-		t, err := time.Parse(dateLayout, f.date)
-		if err != nil {
-			return 0, false
-		}
-		if t.Before(t0) {
-			t0 = t
-		}
-		pos = pos || f.amount > 0
-		neg = neg || f.amount < 0
-	}
-	if !pos || !neg {
-		return 0, false
-	}
-	for i, f := range fs {
-		t, _ := time.Parse(dateLayout, f.date)
-		years[i] = t.Sub(t0).Hours() / 24 / 365
-	}
-	npv := func(r float64) float64 {
-		var v float64
-		for i, f := range fs {
-			v += f.amount / math.Pow(1+r, years[i])
-		}
-		return v
-	}
-	lo, hi := -0.99, 10.0
-	if npv(lo)*npv(hi) > 0 {
-		return 0, false
-	}
-	for range 200 {
-		mid := (lo + hi) / 2
-		if npv(lo)*npv(mid) <= 0 {
-			hi = mid
-		} else {
-			lo = mid
-		}
-	}
-	return (lo + hi) / 2, true
 }
 
 // CouponRateBP is the annual coupon rate implied by the next coupon due after

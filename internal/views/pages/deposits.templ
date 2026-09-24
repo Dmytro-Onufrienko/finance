@@ -1,0 +1,288 @@
+package pages
+
+import (
+	"strconv"
+	"time"
+
+	"finance/internal/deposits"
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+	"finance/internal/views/layouts"
+)
+
+type DepositRow struct {
+	D deposits.Deposit
+	S deposits.Summary
+}
+
+type DepositsData struct {
+	Shared    bool
+	GroupName string
+	Today     string
+	Active    []DepositRow
+	Archived  int             // matured + closed early
+	Principal int64           // active deposits, today
+	ToDate    deposits.Totals // all deposits, posted so far
+	Term      deposits.Totals // active deposits, whole term
+	Form      DepositFormData
+}
+
+func (d DepositsData) subtitle() string {
+	if d.Shared {
+		return "Спільні депозити групи «" + d.GroupName + "»"
+	}
+	return "Мої особисті депозити"
+}
+
+func modeLabel(m deposits.Mode) string {
+	switch m {
+	case deposits.ModeCapitalize:
+		return "капіталізація"
+	case deposits.ModeEnd:
+		return "проценти в кінці строку"
+	default:
+		return "проценти щомісяця на картку"
+	}
+}
+
+// termProgress: days elapsed / days in the term, for <progress>.
+func termProgress(d deposits.Deposit, today string) (int, int) {
+	open, _ := time.Parse(time.DateOnly, d.OpenDate)
+	end, _ := time.Parse(time.DateOnly, d.EndDate)
+	now, _ := time.Parse(time.DateOnly, today)
+	total := int(end.Sub(open).Hours() / 24)
+	done := min(max(int(now.Sub(open).Hours()/24), 0), total)
+	return done, max(total, 1)
+}
+
+templ Deposits(d DepositsData) {
+	@layouts.App("Депозити", "deposits") {
+		@ui.PageHeader("Депозити", d.subtitle(), addDepositButton())
+		@addDepositModal(d.Form)
+		if len(d.Active) == 0 && d.Archived == 0 {
+			@ui.EmptyState(ui.EmptyStateProps{
+				Icon:        "piggy-bank",
+				Title:       "Тут з'являться ваші депозити",
+				Description: "Додайте депозит — проценти, податок 18% і військовий збір 5% порахуються щодня, як у банку.",
+				Action:      addDepositButton(),
+			})
+		} else {
+			<div class="space-y-8">
+				<section class="space-y-4" aria-label="Зведення">
+					@ui.Grid(4) {
+						@ui.StatCard(ui.StatCardProps{Title: "На депозитах", Value: views.MoneyRound(d.Principal), Caption: "тіло активних депозитів", Icon: "piggy-bank"})
+						@ui.StatCard(ui.StatCardProps{Title: "Отримано чистими", Value: views.MoneyRound(d.ToDate.Net()), Tone: ui.ToneSuccess, Caption: "проценти після податків", Icon: "banknote"})
+						@ui.StatCard(ui.StatCardProps{Title: "Податок і збір", Value: views.MoneyRound(d.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "18% ПДФО + 5% військовий, утримано", Icon: "landmark"})
+						@ui.StatCard(ui.StatCardProps{Title: "Очікується за весь строк", Value: views.MoneyRound(d.Term.Net()), Tone: ui.ToneAccent, Caption: "чисті проценти активних", Icon: "calendar-clock"})
+					}
+				</section>
+				<section class="space-y-4" aria-labelledby="active-deposits">
+					<div class="flex flex-wrap items-end justify-between gap-2">
+						<h2 id="active-deposits" class="text-lg font-semibold">Активні депозити</h2>
+						if d.Archived > 0 {
+							<span class="text-sm text-text-muted">{ strconv.Itoa(d.Archived) } в архіві (завершені й закриті)</span>
+						}
+					</div>
+					if len(d.Active) == 0 {
+						<p class="text-sm text-text-muted">Активних депозитів немає.</p>
+					} else {
+						@ui.Grid(2) {
+							for _, row := range d.Active {
+								@depositCard(row, d.Shared, d.Today)
+							}
+						}
+					}
+				</section>
+			</div>
+		}
+	}
+}
+
+templ depositCard(r DepositRow, shared bool, today string) {
+	{{ done, total := termProgress(r.D, today) }}
+	<a href={ views.URL(ctx, "/deposits/"+strconv.FormatInt(r.D.ID, 10)) } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-4 hover:border-primary/40 transition-colors">
+		<header class="flex items-start justify-between gap-3">
+			<div class="min-w-0 space-y-1">
+				<div class="flex flex-wrap items-center gap-2">
+					@ui.BadgeText(bankTone(r.D.Bank), r.D.Bank)
+					<h3 class="font-semibold">Депозит { views.PercentBP(r.D.RateBP) }</h3>
+				</div>
+				<p class="text-xs text-text-muted">
+					{ views.Date(r.D.OpenDate) } — { views.Date(r.D.EndDate) } · { modeLabel(r.D.Mode) }
+					if r.D.Name != "" {
+						· { r.D.Name }
+					}
+				</p>
+			</div>
+			if shared {
+				<span class="inline-flex items-center gap-1 text-xs text-text-muted shrink-0" title="Хто відкрив">
+					@ui.Icon("user", "size-3.5")
+					{ r.D.OwnerName }
+				</span>
+			}
+		</header>
+		<dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+			<div>
+				<dt class="text-text-muted">Тіло</dt>
+				<dd class="font-semibold tabular-nums">{ views.Money(r.S.Principal) }</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">Отримано чистими</dt>
+				<dd class="font-semibold tabular-nums text-success">{ views.Money(r.S.ToDate.Net()) }</dd>
+			</div>
+			<div>
+				<dt class="text-text-muted">Податок + збір</dt>
+				<dd class="tabular-nums">{ views.Money(r.S.ToDate.Withheld()) }</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">За весь строк</dt>
+				<dd class="tabular-nums">{ views.Money(r.S.Term.Net()) } <span class="text-xs text-text-muted">чистими</span></dd>
+			</div>
+		</dl>
+		<footer class="border-t pt-3 space-y-2 text-xs text-text-muted">
+			<div class="flex items-center justify-between gap-2">
+				<span>
+					if r.D.AutoAmount > 0 {
+						автопоповнення { views.Money(r.D.AutoAmount) } { strconv.Itoa(r.D.AutoDay) }-го ·
+					}
+					минуло { strconv.Itoa(done) } з { strconv.Itoa(total) } дн.
+				</span>
+				if r.S.Next != nil {
+					<span class="tabular-nums text-text">{ views.Date(r.S.Next.Date) } → { views.Money(r.S.Next.Amount) }</span>
+				}
+			</div>
+			<progress class="payout-progress" value={ strconv.Itoa(done) } max={ strconv.Itoa(total) }></progress>
+		</footer>
+	</a>
+}
+
+templ addDepositButton() {
+	@ui.ModalTrigger("add-deposit") {
+		@ui.Button(ui.ButtonProps{IconLeft: "plus"}) {
+			Додати депозит
+		}
+	}
+}
+
+templ addDepositModal(d DepositFormData) {
+	@ui.Modal(ui.ModalProps{ID: "add-deposit", Title: "Новий депозит", Description: "Проценти, податок і військовий збір рахуються з дати відкриття."}) {
+		@DepositForm(d)
+	}
+}
+
+// --- form -------------------------------------------------------------------
+
+type DepositFormValues struct {
+	Bank       string
+	Name       string
+	Rate       string
+	OpenDate   string
+	EndDate    string
+	Amount     string
+	Mode       string
+	Auto       bool
+	AutoAmount string
+	AutoDay    string
+	Tax        string
+	Levy       string
+	Shared     bool
+	Note       string
+}
+
+type DepositFormData struct {
+	V         DepositFormValues
+	Errors    map[string]string
+	GroupName string
+}
+
+templ DepositForm(d DepositFormData) {
+	<form
+		id="deposit-form"
+		method="post"
+		action={ views.URL(ctx, "/deposits") }
+		hx-post={ views.URL(ctx, "/deposits") }
+		hx-target="this"
+		hx-swap="outerHTML"
+		class="space-y-4"
+		novalidate
+	>
+		if d.Errors["form"] != "" {
+			@ui.Alert(ui.AlertError, "") {
+				{ d.Errors["form"] }
+			}
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "dep-bank", Label: "Банк", Error: d.Errors["bank"], Required: true}) {
+				@ui.Select(ui.SelectProps{ID: "dep-bank", Name: "bank", Placeholder: "Оберіть банк", Options: bankOptions(), Selected: d.V.Bank, HasError: d.Errors["bank"] != ""})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-name", Label: "Назва / № договору", Error: d.Errors["name"]}) {
+				@ui.Input(ui.InputProps{ID: "dep-name", Name: "name", Value: d.V.Name, Placeholder: "необов'язково"})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-amount", Label: "Сума відкриття, ₴", Error: d.Errors["amount"], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "dep-amount", Name: "amount", Value: d.V.Amount, Placeholder: "10000", HasError: d.Errors["amount"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-rate", Label: "Ставка, % річних", Error: d.Errors["rate"], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "dep-rate", Name: "rate", Value: d.V.Rate, Placeholder: "16", HasError: d.Errors["rate"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-open", Label: "Дата відкриття", Error: d.Errors["open_date"], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "dep-open", Name: "open_date", Type: "date", Value: d.V.OpenDate, HasError: d.Errors["open_date"] != ""})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-end", Label: "Дата закінчення", Error: d.Errors["end_date"], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "dep-end", Name: "end_date", Type: "date", Value: d.V.EndDate, HasError: d.Errors["end_date"] != ""})
+			}
+		</div>
+		@ui.FormField(ui.FormFieldProps{Label: "Проценти", Error: d.Errors["mode"]}) {
+			@ui.RadioCards("mode", d.V.Mode, []ui.RadioOption{
+				{Value: string(deposits.ModePayout), Label: "Щомісяця на картку"},
+				{Value: string(deposits.ModeCapitalize), Label: "Капіталізація", Hint: "додаються до тіла депозиту"},
+				{Value: string(deposits.ModeEnd), Label: "У кінці строку"},
+			})
+		}
+		<div class="rounded-xl border bg-surface-2/40 p-3 space-y-3">
+			@ui.Checkbox(ui.CheckboxProps{ID: "dep-auto", Name: "auto", Value: "1", Label: "Автопоповнення щомісяця", Checked: d.V.Auto})
+			<div class="grid gap-4 sm:grid-cols-2">
+				@ui.FormField(ui.FormFieldProps{For: "dep-auto-amount", Label: "Сума, ₴", Error: d.Errors["auto_amount"]}) {
+					@ui.Input(ui.InputProps{ID: "dep-auto-amount", Name: "auto_amount", Value: d.V.AutoAmount, Placeholder: "1000", HasError: d.Errors["auto_amount"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
+				}
+				@ui.FormField(ui.FormFieldProps{For: "dep-auto-day", Label: "Число місяця", Error: d.Errors["auto_day"]}) {
+					@ui.Input(ui.InputProps{ID: "dep-auto-day", Name: "auto_day", Type: "number", Value: d.V.AutoDay, Placeholder: "1", HasError: d.Errors["auto_day"] != "", Attrs: templ.Attributes{"min": "1", "max": "31"}})
+				}
+			</div>
+		</div>
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "dep-tax", Label: "ПДФО, %", Error: d.Errors["tax"]}) {
+				@ui.Input(ui.InputProps{ID: "dep-tax", Name: "tax", Value: d.V.Tax, HasError: d.Errors["tax"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dep-levy", Label: "Військовий збір, %", Error: d.Errors["levy"]}) {
+				@ui.Input(ui.InputProps{ID: "dep-levy", Name: "levy", Value: d.V.Levy, HasError: d.Errors["levy"] != "", Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		if d.GroupName != "" {
+			<div class="rounded-xl border bg-surface-2/40 px-3 py-2.5">
+				@ui.Checkbox(ui.CheckboxProps{ID: "dep-shared", Name: "shared", Value: "1", Label: "Спільний — видно групі «" + d.GroupName + "»", Checked: d.V.Shared})
+			</div>
+		}
+		@ui.FormField(ui.FormFieldProps{For: "dep-note", Label: "Нотатка", Error: d.Errors["note"]}) {
+			@ui.Textarea(ui.TextareaProps{ID: "dep-note", Name: "note", Value: d.V.Note, Rows: 2})
+		}
+		<div class="flex justify-end gap-2 pt-2">
+			@ui.ModalClose() {
+				@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+					Скасувати
+				}
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", IconLeft: "check"}) {
+				Зберегти
+			}
+		</div>
+	</form>
+}
+
+templ DepositFormPage(d DepositFormData) {
+	@layouts.App("Новий депозит", "deposits") {
+		@ui.PageHeader("Новий депозит", "", nil)
+		@ui.Card(ui.CardProps{Class: "max-w-2xl"}) {
+			@DepositForm(d)
+		}
+	}
+}

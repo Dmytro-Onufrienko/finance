@@ -43,3 +43,16 @@ func TestParseMoney(t *testing.T) {
 		t.Error("MoneyInput")
 	}
 }
+
+func TestMoneyFull(t *testing.T) {
+	const n = " "
+	if got := MoneyFull(600); got != "6,00"+n+"₴" {
+		t.Fatal(got)
+	}
+	if got := MoneyFull(-600000); got != "−6"+n+"000,00"+n+"₴" {
+		t.Fatal(got)
+	}
+	if got := MoneyFull(1729); got != "17,29"+n+"₴" {
+		t.Fatal(got)
+	}
+}

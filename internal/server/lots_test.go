@@ -33,7 +33,7 @@ func TestCreateLot(t *testing.T) {
 	c := login(t, srv)
 
 	// the dashboard carries the form with NBU bonds and the group checkbox
-	_, body := get(t, c, srv.URL+"/")
+	_, body := get(t, c, srv.URL+"/bonds")
 	for _, want := range []string{`id="lot-form"`, "UA4000190961", "Спільна — видно групі «Зоопарк»", "Додати ОВДП"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard form missing %q", want)
@@ -66,7 +66,7 @@ func TestCreateLot(t *testing.T) {
 
 	// valid, personal (no "shared") via htmx → HX-Redirect home
 	resp, _ = post(t, c, srv.URL+"/bonds", valid, "HX-Request", "true")
-	if resp.StatusCode != http.StatusNoContent || resp.Header.Get("HX-Redirect") != "/" {
+	if resp.StatusCode != http.StatusNoContent || resp.Header.Get("HX-Redirect") != "/bonds" {
 		t.Fatalf("create: %d %q", resp.StatusCode, resp.Header.Get("HX-Redirect"))
 	}
 	// valid, shared, plain POST → 303
@@ -74,7 +74,7 @@ func TestCreateLot(t *testing.T) {
 	valid.Set("bank", "Sens Bank")
 	valid.Set("quantity", "4")
 	resp, _ = post(t, c, srv.URL+"/bonds", valid)
-	expectRedirect(t, resp, "/")
+	expectRedirect(t, resp, "/bonds")
 
 	var price, qty int64
 	var funding, note string
@@ -89,7 +89,7 @@ func TestCreateLot(t *testing.T) {
 	}
 
 	// shared view shows the shared one; personal view the ICU one
-	_, body = get(t, c, srv.URL+"/")
+	_, body = get(t, c, srv.URL+"/bonds")
 	if !strings.Contains(body, "4 шт.") || strings.Contains(body, "9 шт.") {
 		t.Error("shared view content")
 	}

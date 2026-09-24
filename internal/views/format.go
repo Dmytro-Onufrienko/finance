@@ -110,3 +110,11 @@ func MoneyInput(k int64) string {
 	}
 	return fmt.Sprintf("%d,%02d", k/100, k%100)
 }
+
+// MoneyFull always shows kopecks: "6,00 ₴" (bank-statement style).
+func MoneyFull(k int64) string {
+	if k%100 != 0 {
+		return Money(k)
+	}
+	return strings.TrimSuffix(Money(k), nbsp+"₴") + ",00" + nbsp + "₴"
+}

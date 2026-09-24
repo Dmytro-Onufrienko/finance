@@ -54,13 +54,7 @@ func (h *Handlers) CreateLot(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 			h.Log.Info("lot created", "user_id", u.ID, "isin", in.ISIN, "shared", in.Shared)
-			home := views.URL(ctx, "/")
-			if r.Header.Get("HX-Request") == "true" {
-				w.Header().Set("HX-Redirect", home)
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			http.Redirect(w, r, home, http.StatusSeeOther)
+			h.redirect(w, r, "/bonds")
 			return
 		}
 	}

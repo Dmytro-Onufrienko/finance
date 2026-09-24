@@ -14,7 +14,7 @@ type LotRow struct {
 	Sum bonds.Summary
 }
 
-type DashboardData struct {
+type BondsData struct {
 	Shared    bool
 	GroupName string
 	Today     string
@@ -27,7 +27,7 @@ type DashboardData struct {
 	Form      LotFormData     // empty "add bond" form for the modal
 }
 
-func (d DashboardData) subtitle() string {
+func (d BondsData) subtitle() string {
 	if d.Shared {
 		return "Спільні активи групи «" + d.GroupName + "»"
 	}
@@ -42,8 +42,8 @@ func profitPct(p bonds.Portfolio) string {
 	return views.Percent(float64(p.Profit) / float64(p.Invested))
 }
 
-templ Dashboard(d DashboardData) {
-	@layouts.App("Дашборд", "dashboard") {
+templ Bonds(d BondsData) {
+	@layouts.App("ОВДП", "bonds") {
 		@ui.PageHeader("Портфель ОВДП", d.subtitle(), addButton())
 		@addLotModal(d.Form)
 		if len(d.Active) == 0 && d.Archived == 0 {
@@ -67,7 +67,7 @@ templ Dashboard(d DashboardData) {
 	}
 }
 
-templ summary(d DashboardData) {
+templ summary(d BondsData) {
 	<section class="space-y-4" aria-label="Зведення">
 		@ui.Grid(4) {
 			@ui.StatCard(ui.StatCardProps{Title: "Очікується до виплати", Value: views.MoneyRound(d.Now.Remaining), Caption: "тіло + майбутні купони", Icon: "calendar-clock"})
@@ -87,7 +87,7 @@ templ summary(d DashboardData) {
 	</section>
 }
 
-templ lotList(d DashboardData) {
+templ lotList(d BondsData) {
 	<section class="space-y-4" aria-labelledby="active-lots">
 		<div class="flex flex-wrap items-end justify-between gap-2">
 			<div class="flex items-center gap-2">

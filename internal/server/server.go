@@ -100,9 +100,16 @@ func New(d Deps) (http.Handler, error) {
 
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireAuth(loginURL), h.WithScope)
-			r.Get("/", h.Dashboard)
+			r.Get("/", h.Overview)
+			r.Get("/bonds", h.Bonds)
 			r.Post("/scope", h.SetScope)
 			r.Post("/bonds", h.CreateLot)
+			r.Get("/deposits", h.Deposits)
+			r.Post("/deposits", h.CreateDeposit)
+			r.Get("/deposits/{id}", h.Deposit)
+			r.Post("/deposits/{id}/ops", h.AddDepositOp)
+			r.Post("/deposits/{id}/close", h.CloseDeposit)
+			r.Post("/deposits/{id}/delete", h.DeleteDeposit)
 		})
 	})
 

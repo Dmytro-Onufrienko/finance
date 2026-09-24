@@ -61,7 +61,7 @@ func TestAuthFlow(t *testing.T) {
 			resp, _ = post(t, c, u+"/login", url.Values{"username": {"ALICE"}, "password": {pw}})
 			expectRedirect(t, resp, base+"/")
 			resp, body := get(t, c, u+"/")
-			if resp.StatusCode != 200 || !strings.Contains(body, "alice") || !strings.Contains(body, "Дашборд") {
+			if resp.StatusCode != 200 || !strings.Contains(body, "alice") || !strings.Contains(body, "Огляд") {
 				t.Fatalf("dashboard: %d", resp.StatusCode)
 			}
 			// all links respect the base path
