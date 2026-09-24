@@ -80,7 +80,7 @@ func TestDashboardScopes(t *testing.T) {
 	if _, err := bonds.CreateLot(ctx, srv.DB, bonds.Viewer{UserID: aliceID, GroupID: 7}, lot); err != nil {
 		t.Fatal(err)
 	}
-	lot.Bank, lot.Shared = "Sens Bank", true // bob, shared with the group
+	lot.Bank, lot.Shared, lot.Quantity = "Sens Bank", true, 5 // bob, shared with the group
 	if _, err := bonds.CreateLot(ctx, srv.DB, bonds.Viewer{UserID: bobID, GroupID: 7}, lot); err != nil {
 		t.Fatal(err)
 	}
@@ -88,12 +88,13 @@ func TestDashboardScopes(t *testing.T) {
 	c := login(t, srv)
 	// default view for a group member: shared
 	_, body := get(t, c, srv.URL+"/")
-	for _, want := range []string{"Зоопарк", "Sens Bank", "bob", "UA4000190961", "Виплати на 12 місяців", `data-chart="bar"`} {
+	// (bank names also appear in the add-form select, so lots are told apart by quantity)
+	for _, want := range []string{"Зоопарк", "bob", "5 шт.", "UA4000190961", "Виплати на 12 місяців", `data-chart="bar"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("shared view missing %q", want)
 		}
 	}
-	if strings.Contains(body, "ПриватБанк") {
+	if strings.Contains(body, "3 шт.") {
 		t.Error("shared view shows alice's personal lot")
 	}
 
@@ -101,7 +102,7 @@ func TestDashboardScopes(t *testing.T) {
 	resp, _ := post(t, c, srv.URL+"/scope", url.Values{"scope": {"personal"}})
 	expectRedirect(t, resp, "/")
 	_, body = get(t, c, srv.URL+"/")
-	if !strings.Contains(body, "ПриватБанк") || strings.Contains(body, "Sens Bank") {
+	if !strings.Contains(body, "3 шт.") || strings.Contains(body, "5 шт.") {
 		t.Error("personal view shows the wrong lots")
 	}
 	if resp, _ := post(t, c, srv.URL+"/scope", url.Values{"scope": {"everything"}}); resp.StatusCode != http.StatusBadRequest {

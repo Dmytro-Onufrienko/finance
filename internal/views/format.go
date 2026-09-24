@@ -75,3 +75,38 @@ func MonthLabel(ym string) string {
 	}
 	return months[m-1] + " " + ym[2:4]
 }
+
+// ParseMoney parses user input like "1 030,50", "1030.5" or "1030" into
+// kopecks, exactly (no float). Empty input is an error.
+func ParseMoney(s string) (int64, error) {
+	s = strings.NewReplacer(" ", "", nbsp, "", " ", "", "₴", "", ",", ".").Replace(strings.TrimSpace(s))
+	whole, frac, hasFrac := strings.Cut(s, ".")
+	if whole == "" && !hasFrac || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "+") {
+		return 0, fmt.Errorf("невірна сума %q", s)
+	}
+	if len(frac) > 2 {
+		return 0, fmt.Errorf("не більше 2 знаків після коми")
+	}
+	frac += strings.Repeat("0", 2-len(frac))
+	if whole == "" {
+		whole = "0"
+	}
+	for _, r := range whole + frac {
+		if r < '0' || r > '9' {
+			return 0, fmt.Errorf("невірна сума %q", s)
+		}
+	}
+	v, err := strconv.ParseInt(whole+frac, 10, 64)
+	if err != nil || v > 1e12 {
+		return 0, fmt.Errorf("невірна сума %q", s)
+	}
+	return v, nil
+}
+
+// MoneyInput formats kopecks for an input field: "1030" or "1030,50".
+func MoneyInput(k int64) string {
+	if k%100 == 0 {
+		return strconv.FormatInt(k/100, 10)
+	}
+	return fmt.Sprintf("%d,%02d", k/100, k%100)
+}

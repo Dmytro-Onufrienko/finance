@@ -21,7 +21,12 @@ func (h *Handlers) Dashboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().In(h.Cfg.Location)
-	h.render(w, r, http.StatusOK, pages.Dashboard(dashboardData(lots, now, scope == views.ScopeShared, u.GroupName)))
+	d := dashboardData(lots, now, scope == views.ScopeShared, u.GroupName)
+	if d.Form, err = h.emptyLotForm(r); err != nil {
+		h.serverError(w, r, err)
+		return
+	}
+	h.render(w, r, http.StatusOK, pages.Dashboard(d))
 }
 
 func dashboardData(lots []bonds.Lot, now time.Time, shared bool, groupName string) pages.DashboardData {

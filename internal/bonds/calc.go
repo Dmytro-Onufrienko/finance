@@ -44,6 +44,7 @@ type Bond struct {
 	MaturityDate  string
 	PayPeriodDays int
 	Payments      []Payment // sorted by date
+	NextCoupon    int64     // set by ListBonds only: next coupon per bond
 }
 
 // Lot is one purchase: Quantity bonds bought together.
@@ -283,12 +284,23 @@ func (b Bond) CouponRateBP(today string) int64 {
 			break
 		}
 	}
-	if c == nil || b.Nominal == 0 {
+	if c == nil {
+		return 0
+	}
+	return b.rateOf(c.Amount)
+}
+
+// rateOf annualises one coupon: amount × payments-per-year / nominal, in bp.
+func (b Bond) rateOf(coupon int64) int64 {
+	if b.Nominal == 0 {
 		return 0
 	}
 	perYear := int64(2)
 	if b.PayPeriodDays > 0 {
 		perYear = max(1, (365+int64(b.PayPeriodDays)/2)/int64(b.PayPeriodDays))
 	}
-	return (c.Amount*perYear*10000 + b.Nominal/2) / b.Nominal
+	return (coupon*perYear*10000 + b.Nominal/2) / b.Nominal
 }
+
+// NextCouponRateBP is CouponRateBP for bonds loaded by ListBonds (no schedule).
+func (b Bond) NextCouponRateBP() int64 { return b.rateOf(b.NextCoupon) }

@@ -102,6 +102,7 @@ func New(d Deps) (http.Handler, error) {
 			r.Use(auth.RequireAuth(loginURL), h.WithScope)
 			r.Get("/", h.Dashboard)
 			r.Post("/scope", h.SetScope)
+			r.Post("/bonds", h.CreateLot)
 		})
 	})
 

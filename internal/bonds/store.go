@@ -201,10 +201,13 @@ func affected(res sql.Result, err error) error {
 	return nil
 }
 
-// ListBonds returns bonds maturing on/after `from` (for the purchase form).
+// ListBonds returns bonds maturing after `from` (for the purchase form), with
+// the next coupon after `from` so the form can show the real coupon rate.
 func ListBonds(ctx context.Context, db *sql.DB, from string) ([]Bond, error) {
-	rows, err := db.QueryContext(ctx, `SELECT id, isin, nominal, rate_bp, kind, issue_date, maturity_date, pay_period_days
-		FROM bonds WHERE maturity_date >= ? ORDER BY maturity_date, isin`, from)
+	rows, err := db.QueryContext(ctx, `SELECT id, isin, nominal, rate_bp, kind, issue_date, maturity_date, pay_period_days,
+		coalesce((SELECT amount FROM bond_payments p WHERE p.bond_id = b.id AND p.type = 'coupon' AND p.pay_date > ?1
+			ORDER BY p.pay_date LIMIT 1), 0)
+		FROM bonds b WHERE maturity_date > ?1 ORDER BY maturity_date, isin`, from)
 	if err != nil {
 		return nil, err
 	}
@@ -212,10 +215,21 @@ func ListBonds(ctx context.Context, db *sql.DB, from string) ([]Bond, error) {
 	var bs []Bond
 	for rows.Next() {
 		var b Bond
-		if err := rows.Scan(&b.ID, &b.ISIN, &b.Nominal, &b.RateBP, &b.Kind, &b.IssueDate, &b.MaturityDate, &b.PayPeriodDays); err != nil {
+		if err := rows.Scan(&b.ID, &b.ISIN, &b.Nominal, &b.RateBP, &b.Kind, &b.IssueDate, &b.MaturityDate, &b.PayPeriodDays, &b.NextCoupon); err != nil {
 			return nil, err
 		}
 		bs = append(bs, b)
 	}
 	return bs, rows.Err()
+}
+
+// GetBond looks a bond up by ISIN (without its schedule).
+func GetBond(ctx context.Context, db *sql.DB, isin string) (Bond, error) {
+	var b Bond
+	err := db.QueryRowContext(ctx, `SELECT id, isin, nominal, rate_bp, kind, issue_date, maturity_date, pay_period_days
+		FROM bonds WHERE isin = ?`, isin).Scan(&b.ID, &b.ISIN, &b.Nominal, &b.RateBP, &b.Kind, &b.IssueDate, &b.MaturityDate, &b.PayPeriodDays)
+	if errors.Is(err, sql.ErrNoRows) {
+		return b, ErrNotFound
+	}
+	return b, err
 }

@@ -24,3 +24,22 @@ func TestFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestParseMoney(t *testing.T) {
+	for in, want := range map[string]int64{
+		"1030": 103000, "1 030,50": 103050, "1030.5": 103050, "0,05": 5, ",5": 50,
+		"1 090": 109000, " 12 ₴ ": 1200, "0": 0,
+	} {
+		if got, err := ParseMoney(in); err != nil || got != want {
+			t.Errorf("%q → %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "abc", "1,234", "-5", "1.2.3", "1e3", "+1"} {
+		if _, err := ParseMoney(bad); err == nil {
+			t.Errorf("%q: expected error", bad)
+		}
+	}
+	if MoneyInput(103050) != "1030,50" || MoneyInput(103000) != "1030" {
+		t.Error("MoneyInput")
+	}
+}

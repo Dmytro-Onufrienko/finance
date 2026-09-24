@@ -24,6 +24,7 @@ type DashboardData struct {
 	Now       bonds.Portfolio // active lots
 	All       bonds.Portfolio // all lots: received, reinvested, free cash
 	Upcoming  *ui.ChartData   // payouts per month, next 12 months
+	Form      LotFormData     // empty "add bond" form for the modal
 }
 
 func (d DashboardData) subtitle() string {
@@ -43,12 +44,14 @@ func profitPct(p bonds.Portfolio) string {
 
 templ Dashboard(d DashboardData) {
 	@layouts.App("Дашборд", "dashboard") {
-		@ui.PageHeader("Портфель ОВДП", d.subtitle(), nil)
+		@ui.PageHeader("Портфель ОВДП", d.subtitle(), addButton())
+		@addLotModal(d.Form)
 		if len(d.Active) == 0 && d.Archived == 0 {
 			@ui.EmptyState(ui.EmptyStateProps{
 				Icon:        "landmark",
 				Title:       "Тут з'явиться ваш портфель ОВДП",
 				Description: "Додайте першу облігацію — дати купонів і погашення підтягнуться з НБУ автоматично.",
+				Action:      addButton(),
 			})
 		} else {
 			<div class="space-y-8">
@@ -185,5 +188,13 @@ func bankTone(bank string) ui.Tone {
 		return ui.ToneWarning
 	default:
 		return ui.ToneNeutral
+	}
+}
+
+templ addButton() {
+	@ui.ModalTrigger("add-lot") {
+		@ui.Button(ui.ButtonProps{IconLeft: "plus"}) {
+			Додати ОВДП
+		}
 	}
 }

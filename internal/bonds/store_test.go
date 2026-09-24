@@ -172,3 +172,18 @@ func TestLotVisibility(t *testing.T) {
 		t.Fatal("lot not sold")
 	}
 }
+
+func TestListBondsNextCoupon(t *testing.T) {
+	d, _, _, _ := fixture(t)
+	bs, err := ListBonds(context.Background(), d, "2026-01-01")
+	if err != nil || len(bs) != 2 {
+		t.Fatalf("%d bonds, %v", len(bs), err)
+	}
+	// sorted by maturity; UA4000236624 (2026): coupon 81.75, half-yearly → 16.35%
+	if bs[0].ISIN != "UA4000236624" || bs[0].NextCouponRateBP() != 1635 {
+		t.Fatalf("%s rate %d", bs[0].ISIN, bs[0].NextCouponRateBP())
+	}
+	if _, err := GetBond(context.Background(), d, "UA0000000000"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
