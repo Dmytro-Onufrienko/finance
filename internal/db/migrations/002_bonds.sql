@@ -8,7 +8,7 @@ CREATE TABLE groups (
 ALTER TABLE users ADD COLUMN group_id INTEGER REFERENCES groups(id);
 
 -- Existing users (the two of us) start in one shared group.
-INSERT INTO groups(name) SELECT 'Сім''я' WHERE EXISTS (SELECT 1 FROM users);
+INSERT INTO groups(name) SELECT 'Зоопарк' WHERE EXISTS (SELECT 1 FROM users);
 UPDATE users SET group_id = (SELECT min(id) FROM groups) WHERE group_id IS NULL;
 
 -- A government bond (ОВДП), synced from the NBU depository list by ISIN.

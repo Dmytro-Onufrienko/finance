@@ -1,6 +1,10 @@
 package layouts
 
-import "finance/internal/views/components/ui"
+import (
+	"finance/internal/auth"
+	"finance/internal/views"
+	"finance/internal/views/components/ui"
+)
 
 var nav = []ui.NavItem{
 	{Key: "dashboard", Label: "Дашборд", Path: "/", Icon: "layout-dashboard"},
@@ -9,11 +13,25 @@ var nav = []ui.NavItem{
 	{Key: "analytics", Label: "Аналітика", Icon: "chart-pie", Soon: true},
 }
 
-// App is the authenticated layout: header with navigation and user menu.
-templ App(title, active, username string) {
+// App is the authenticated layout: header with navigation, the portfolio
+// view switch (Мій / group) and the user menu.
+templ App(title, active string) {
+	{{ u := auth.UserFrom(ctx) }}
+	if u == nil {
+		{{ u = &auth.User{Username: "гість"} }}
+	}
 	@Base(title) {
-		@ui.AppShell(ui.AppShellProps{Brand: "Мій Портфель", Username: username, Nav: nav, Active: active}) {
+		@ui.AppShell(ui.AppShellProps{Brand: "Мій Портфель", Username: u.Username, Nav: nav, Active: active, Switch: scopeSwitch(u)}) {
 			{ children... }
 		}
+	}
+}
+
+templ scopeSwitch(u *auth.User) {
+	if u.GroupID != 0 {
+		@ui.Segmented(views.URL(ctx, "/scope"), "scope", views.ScopeFrom(ctx), []ui.SegmentedOption{
+			{Value: views.ScopePersonal, Label: "Мій", Icon: "user"},
+			{Value: views.ScopeShared, Label: u.GroupName, Icon: "users"},
+		})
 	}
 }

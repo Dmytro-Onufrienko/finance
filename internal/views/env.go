@@ -48,3 +48,22 @@ func Asset(ctx context.Context, p string) string {
 	}
 	return u
 }
+
+// Portfolio view chosen next to the avatar (stored in a cookie).
+const (
+	ScopePersonal = "personal"
+	ScopeShared   = "shared"
+)
+
+type scopeKey struct{}
+
+func WithScope(ctx context.Context, s string) context.Context {
+	return context.WithValue(ctx, scopeKey{}, s)
+}
+
+func ScopeFrom(ctx context.Context) string {
+	if s, ok := ctx.Value(scopeKey{}).(string); ok {
+		return s
+	}
+	return ScopePersonal
+}

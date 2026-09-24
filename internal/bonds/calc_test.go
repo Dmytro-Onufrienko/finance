@@ -122,3 +122,22 @@ func TestAggregate(t *testing.T) {
 		t.Fatalf("portfolio yield %.5f vs lot %.5f", p.Yield, sums[0].Yield)
 	}
 }
+
+func TestCouponRateBP(t *testing.T) {
+	b := bond2028()
+	b.PayPeriodDays = 182
+	if got := b.CouponRateBP("2026-09-23"); got != 1675 {
+		t.Fatalf("got %d, want 1675", got)
+	}
+	b.Payments[2].Amount = 9000 // next coupon changes → rate follows it
+	if got := b.CouponRateBP("2026-09-23"); got != 1800 {
+		t.Fatalf("got %d, want 1800", got)
+	}
+	b.PayPeriodDays = 364 // annual coupon
+	if got := b.CouponRateBP("2026-09-23"); got != 900 {
+		t.Fatalf("annual: got %d, want 900", got)
+	}
+	if got := b.CouponRateBP("2030-01-01"); got != 838 { // after last coupon → last one (8375 × 1)
+		t.Fatalf("after maturity: got %d", got)
+	}
+}

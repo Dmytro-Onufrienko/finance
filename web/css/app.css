@@ -119,3 +119,28 @@
     display: none;
   }
 }
+
+/* Native <progress> (no inline width styles — CSP). */
+@layer components {
+  .payout-progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .payout-progress::-webkit-progress-bar {
+    background: var(--surface-2);
+  }
+  .payout-progress::-webkit-progress-value {
+    background: var(--accent);
+    border-radius: 9999px;
+  }
+  .payout-progress::-moz-progress-bar {
+    background: var(--accent);
+    border-radius: 9999px;
+  }
+}

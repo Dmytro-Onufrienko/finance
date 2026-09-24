@@ -1,27 +1,189 @@
 package pages
 
 import (
+	"strconv"
+
+	"finance/internal/bonds"
 	"finance/internal/views"
 	"finance/internal/views/components/ui"
 	"finance/internal/views/layouts"
 )
 
-// Dashboard: empty until asset features land. demo != nil only in development
-// (verifies the chart island pipeline).
-templ Dashboard(username string, demo *ui.ChartData) {
-	@layouts.App("Дашборд", "dashboard", username) {
-		@ui.PageHeader("Дашборд", "", nil)
-		<div class="space-y-6">
+type LotRow struct {
+	Lot bonds.Lot
+	Sum bonds.Summary
+}
+
+type DashboardData struct {
+	Shared    bool
+	GroupName string
+	Today     string
+	Active    []LotRow
+	Bonds     int64           // bonds (pieces) in active lots
+	Archived  int             // paid + sold lots
+	Now       bonds.Portfolio // active lots
+	All       bonds.Portfolio // all lots: received, reinvested, free cash
+	Upcoming  *ui.ChartData   // payouts per month, next 12 months
+}
+
+func (d DashboardData) subtitle() string {
+	if d.Shared {
+		return "Спільні активи групи «" + d.GroupName + "»"
+	}
+	return "Мої особисті активи"
+}
+
+// profitPct is profit relative to invested, for the stat-card trend.
+func profitPct(p bonds.Portfolio) string {
+	if p.Invested == 0 {
+		return ""
+	}
+	return views.Percent(float64(p.Profit) / float64(p.Invested))
+}
+
+templ Dashboard(d DashboardData) {
+	@layouts.App("Дашборд", "dashboard") {
+		@ui.PageHeader("Портфель ОВДП", d.subtitle(), nil)
+		if len(d.Active) == 0 && d.Archived == 0 {
 			@ui.EmptyState(ui.EmptyStateProps{
-				Icon:        "chart-no-axes-combined",
-				Title:       "Тут з'явиться статистика вашого портфеля",
-				Description: "Додайте перші активи — ОВДП, акції чи інше, і ми порахуємо дохідність.",
+				Icon:        "landmark",
+				Title:       "Тут з'явиться ваш портфель ОВДП",
+				Description: "Додайте першу облігацію — дати купонів і погашення підтягнуться з НБУ автоматично.",
 			})
-			if demo != nil && views.EnvFrom(ctx).Dev {
-				@ui.Card(ui.CardProps{Title: "Демо-графік", Description: "Лише в режимі розробки — перевірка острівців ECharts."}) {
-					@ui.Chart("demo-chart", "bar", *demo)
+		} else {
+			<div class="space-y-8">
+				@summary(d)
+				if d.Upcoming != nil {
+					@ui.Card(ui.CardProps{Title: "Виплати на 12 місяців", Description: "Купони й погашення за активними ОВДП"}) {
+						@ui.Chart("upcoming-chart", "bar", *d.Upcoming)
+					}
 				}
+				@lotList(d)
+			</div>
+		}
+	}
+}
+
+templ summary(d DashboardData) {
+	<section class="space-y-4" aria-label="Зведення">
+		@ui.Grid(4) {
+			@ui.StatCard(ui.StatCardProps{Title: "Очікується до виплати", Value: views.MoneyRound(d.Now.Remaining), Caption: "тіло + майбутні купони", Icon: "calendar-clock"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вкладено", Value: views.MoneyRound(d.Now.Invested), Caption: "в активні ОВДП", Icon: "wallet"})
+			@ui.StatCard(ui.StatCardProps{Title: "Очікуваний прибуток", Value: views.Signed(d.Now.Profit), Tone: ui.ToneAccent, Trend: profitPct(d.Now), TrendUp: d.Now.Profit >= 0, Caption: "за весь строк", Icon: "trending-up"})
+			if d.Now.YieldOK {
+				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: views.Percent(d.Now.Yield), Tone: ui.ToneViolet, Caption: "річних, з урахуванням ціни купівлі", Icon: "percent"})
+			} else {
+				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: "—", Caption: "немає активних ОВДП", Icon: "percent"})
+			}
+		}
+		@ui.Grid(3) {
+			@ui.StatCard(ui.StatCardProps{Title: "Отримано виплат", Value: views.MoneyRound(d.All.Received), Tone: ui.ToneSuccess, Caption: "купони й погашення на картку", Icon: "banknote"})
+			@ui.StatCard(ui.StatCardProps{Title: "Реінвестовано", Value: views.MoneyRound(d.All.Reinvested), Tone: ui.ToneInfo, Caption: "куплено ОВДП з отриманих виплат", Icon: "refresh-cw"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вільний залишок", Value: views.MoneyRound(d.All.Free), Caption: "отримано, але ще не вкладено", Icon: "piggy-bank"})
+		}
+	</section>
+}
+
+templ lotList(d DashboardData) {
+	<section class="space-y-4" aria-labelledby="active-lots">
+		<div class="flex flex-wrap items-end justify-between gap-2">
+			<div class="flex items-center gap-2">
+				<h2 id="active-lots" class="text-lg font-semibold">Активні ОВДП</h2>
+				@ui.BadgeText(ui.ToneAccent, strconv.FormatInt(d.Bonds, 10)+" шт.")
+			</div>
+			if d.Archived > 0 {
+				<span class="text-sm text-text-muted">{ strconv.Itoa(d.Archived) } в архіві (погашені й продані)</span>
 			}
 		</div>
+		if len(d.Active) == 0 {
+			<p class="text-sm text-text-muted">Активних ОВДП немає — усі погашені або продані.</p>
+		} else {
+			@ui.Grid(2) {
+				for _, row := range d.Active {
+					@lotCard(row, d.Shared, d.Today)
+				}
+			}
+		}
+	</section>
+}
+
+templ lotCard(r LotRow, shared bool, today string) {
+	<article class="rounded-2xl border bg-surface shadow-card p-5 flex flex-col gap-4">
+		<header class="flex items-start justify-between gap-3">
+			<div class="min-w-0 space-y-1">
+				<div class="flex flex-wrap items-center gap-2">
+					@ui.BadgeText(bankTone(r.Lot.Bank), r.Lot.Bank)
+					<h3 class="font-semibold">ОВДП до { r.Lot.Bond.MaturityDate[:4] } р.</h3>
+				</div>
+				<p class="text-xs text-text-muted font-mono">{ r.Lot.Bond.ISIN } · погашення { views.Date(r.Lot.Bond.MaturityDate) }</p>
+			</div>
+			<div class="flex flex-col items-end gap-1 shrink-0">
+				if shared {
+					<span class="inline-flex items-center gap-1 text-xs text-text-muted" title="Хто купив">
+						@ui.Icon("user", "size-3.5")
+						{ r.Lot.OwnerName }
+					</span>
+				}
+				if r.Lot.Funding == bonds.FundingPayouts {
+					@ui.BadgeText(ui.ToneInfo, "реінвест")
+				}
+			</div>
+		</header>
+		<dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+			<div>
+				<dt class="text-text-muted">Ціна купівлі</dt>
+				<dd class="font-semibold tabular-nums">
+					{ views.Money(r.Lot.Price) }
+					<span class="text-text-muted font-normal">× { strconv.FormatInt(r.Lot.Quantity, 10) } шт.</span>
+				</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">Купон / дохідність</dt>
+				<dd class="font-semibold tabular-nums">
+					<span class="text-primary">{ views.PercentBP(r.Lot.Bond.CouponRateBP(today)) }</span>
+					if r.Sum.YieldOK {
+						<span class="text-text-muted font-normal">/ { views.Percent(r.Sum.Yield) }</span>
+					}
+				</dd>
+			</div>
+			<div>
+				<dt class="text-text-muted">Вкладено</dt>
+				<dd class="tabular-nums">{ views.Money(r.Sum.Invested) }</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">Разом до виплати</dt>
+				<dd class="tabular-nums">
+					<span class="font-semibold">{ views.Money(r.Sum.Total) }</span>
+					<span class={ "text-xs", templ.KV("text-success", r.Sum.Profit >= 0), templ.KV("text-danger", r.Sum.Profit < 0) }>({ views.Signed(r.Sum.Profit) })</span>
+				</dd>
+			</div>
+		</dl>
+		<footer class="border-t pt-3 space-y-2 text-xs text-text-muted">
+			<div class="flex items-center justify-between gap-2">
+				<span>Виплат { strconv.Itoa(r.Sum.PaymentsTotal-r.Sum.PaymentsLeft) } з { strconv.Itoa(r.Sum.PaymentsTotal) } · отримано { views.Money(r.Sum.Received) }</span>
+				if r.Sum.Next != nil {
+					<span class="tabular-nums text-text">
+						{ views.Date(r.Sum.Next.Date) } → { views.Money(r.Sum.Next.Amount()) }
+					</span>
+				}
+			</div>
+			<progress class="payout-progress" value={ strconv.Itoa(r.Sum.PaymentsTotal - r.Sum.PaymentsLeft) } max={ strconv.Itoa(max(r.Sum.PaymentsTotal, 1)) }></progress>
+		</footer>
+	</article>
+}
+
+// bankTone gives each known bank a stable badge color.
+func bankTone(bank string) ui.Tone {
+	switch bank {
+	case "Sens Bank":
+		return ui.ToneInfo
+	case "ICU", "Інкур":
+		return ui.ToneViolet
+	case "ПриватБанк", "monobank":
+		return ui.ToneAccent
+	case "Ощадбанк":
+		return ui.ToneWarning
+	default:
+		return ui.ToneNeutral
 	}
 }

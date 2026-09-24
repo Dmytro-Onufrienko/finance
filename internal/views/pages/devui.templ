@@ -7,7 +7,7 @@ import (
 
 // DevUI is the component showcase ("storybook"), development only.
 templ DevUI(charts map[string]ui.ChartData) {
-	@layouts.App("UI-кіт", "", "розробник") {
+	@layouts.App("UI-кіт", "") {
 		@ui.PageHeader("UI-кіт", "Усі компоненти ui.* у всіх варіантах. Доступно лише при APP_ENV=development.", nil)
 		<div class="space-y-10">
 			@section("Кольори (токени)") {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,7 +19,12 @@ import (
 
 // newTestServer boots the full handler on a fresh DB with the given base path
 // and env overrides.
-func newTestServer(t *testing.T, base string, env map[string]string) *httptest.Server {
+type testServer struct {
+	*httptest.Server
+	DB *sql.DB
+}
+
+func newTestServer(t *testing.T, base string, env map[string]string) testServer {
 	t.Helper()
 	vars := map[string]string{"APP_BASE_PATH": base, "APP_ENV": "production"}
 	for k, v := range env {
@@ -55,7 +61,7 @@ func newTestServer(t *testing.T, base string, env map[string]string) *httptest.S
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return srv
+	return testServer{srv, d}
 }
 
 var testParams = auth.Params{Memory: 1024, Time: 1, Threads: 1}

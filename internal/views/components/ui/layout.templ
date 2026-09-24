@@ -17,7 +17,8 @@ type AppShellProps struct {
 	Brand    string
 	Username string
 	Nav      []NavItem
-	Active   string // NavItem.Key
+	Active   string          // NavItem.Key
+	Switch   templ.Component // optional control left of the user menu (e.g. portfolio view)
 }
 
 templ AppShell(p AppShellProps) {
@@ -25,7 +26,7 @@ templ AppShell(p AppShellProps) {
 		<header class="sticky top-0 z-40 border-b bg-bg/85 backdrop-blur">
 			@Container() {
 				<div class="flex h-16 items-center gap-6">
-					<a href={ views.URL(ctx, "/") } class="flex items-center gap-2 font-bold text-lg">
+					<a href={ views.URL(ctx, "/") } class="flex items-center gap-2 font-bold text-lg whitespace-nowrap">
 						<span class="grid place-items-center size-8 rounded-xl bg-primary/15 text-primary">
 							@Icon("chart-no-axes-combined", "size-4")
 						</span>
@@ -36,7 +37,10 @@ templ AppShell(p AppShellProps) {
 							@navLink(it, it.Key == p.Active)
 						}
 					</nav>
-					<div class="ml-auto">
+					<div class="ml-auto flex items-center gap-3">
+						if p.Switch != nil {
+							@p.Switch
+						}
 						@userMenu(p.Username)
 					</div>
 				</div>
@@ -139,4 +143,32 @@ templ Grid(cols int) {
 	>
 		{ children... }
 	</div>
+}
+
+type SegmentedOption struct {
+	Value string
+	Label string
+	Icon  string
+}
+
+// Segmented is a pill switch that POSTs name=value to action (no JS needed).
+templ Segmented(action, name, active string, options []SegmentedOption) {
+	<form method="post" action={ action } class="inline-flex rounded-xl border bg-surface p-0.5" role="radiogroup">
+		for _, o := range options {
+			<button
+				type="submit"
+				name={ name }
+				value={ o.Value }
+				role="radio"
+				aria-checked={ utils.IfElse(o.Value == active, "true", "false") }
+				class={ utils.TwMerge("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium cursor-pointer transition-colors",
+					utils.IfElse(o.Value == active, "bg-primary/15 text-primary", "text-text-muted hover:text-text")) }
+			>
+				if o.Icon != "" {
+					@Icon(o.Icon, "size-4")
+				}
+				<span class="hidden sm:inline">{ o.Label }</span>
+			</button>
+		}
+	</form>
 }

@@ -19,9 +19,10 @@ func ts(t time.Time) string { return t.UTC().Format(tsLayout) }
 const touchEvery = 5 * time.Minute
 
 type User struct {
-	ID       int64
-	Username string
-	GroupID  int64 // 0 = not in a group
+	ID        int64
+	Username  string
+	GroupID   int64 // 0 = not in a group
+	GroupName string
 }
 
 // Sessions are server-side: the cookie carries a random 32-byte token, the DB
@@ -79,9 +80,10 @@ func (s *Sessions) Lookup(ctx context.Context, token string) (*User, error) {
 	var u User
 	var lastSeen string
 	err = s.DB.QueryRowContext(ctx, `
-		SELECT u.id, u.username, coalesce(u.group_id, 0), s.last_seen_at FROM sessions s JOIN users u ON u.id = s.user_id
+		SELECT u.id, u.username, coalesce(u.group_id, 0), coalesce(g.name, ''), s.last_seen_at
+		FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN groups g ON g.id = u.group_id
 		WHERE s.id_hash = ? AND s.expires_at > ? AND s.last_seen_at > ?`,
-		h, ts(now), ts(now.Add(-s.IdleTTL))).Scan(&u.ID, &u.Username, &u.GroupID, &lastSeen)
+		h, ts(now), ts(now.Add(-s.IdleTTL))).Scan(&u.ID, &u.Username, &u.GroupID, &u.GroupName, &lastSeen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoSession
 	}

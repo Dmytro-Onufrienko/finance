@@ -268,3 +268,27 @@ func xirr(fs []flow) (float64, bool) {
 	}
 	return (lo + hi) / 2, true
 }
+
+// CouponRateBP is the annual coupon rate implied by the next coupon due after
+// `today` (or the last one), in basis points: 83.75 × 2 / 1000 → 1675.
+// Shown instead of the NBU auction rate, which often differs from the coupon.
+func (b Bond) CouponRateBP(today string) int64 {
+	var c *Payment
+	for i := range b.Payments {
+		if b.Payments[i].Type != TypeCoupon {
+			continue
+		}
+		c = &b.Payments[i]
+		if c.Date > today {
+			break
+		}
+	}
+	if c == nil || b.Nominal == 0 {
+		return 0
+	}
+	perYear := int64(2)
+	if b.PayPeriodDays > 0 {
+		perYear = max(1, (365+int64(b.PayPeriodDays)/2)/int64(b.PayPeriodDays))
+	}
+	return (c.Amount*perYear*10000 + b.Nominal/2) / b.Nominal
+}
