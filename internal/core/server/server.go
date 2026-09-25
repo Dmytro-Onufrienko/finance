@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"io/fs"
@@ -11,11 +12,17 @@ import (
 	"strings"
 	"time"
 
-	"finance/internal/core/security"
 	"finance/internal/core/config"
-	"finance/internal/handlers"
-	"finance/internal/modules/common/web"
+	"finance/internal/core/security"
+	"finance/internal/modules/auth"
+	"finance/internal/modules/bonds"
+	"finance/internal/modules/common/access"
+	"finance/internal/modules/common/app"
 	"finance/internal/modules/common/ui/templui/utils"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/deposits"
+	"finance/internal/modules/devui"
+	"finance/internal/modules/overview"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -67,12 +74,8 @@ func New(d Deps) (http.Handler, error) {
 	if cookie.Path == "" {
 		cookie.Path = "/"
 	}
-	h := &handlers.Handlers{
-		Cfg: d.Cfg, DB: d.DB, Log: d.Log, Sessions: d.Sessions, Cookie: cookie, Params: d.Params,
-		IPLimiter:   security.NewLimiter(20, 15*time.Minute, 15*time.Minute),
-		UserLimiter: security.NewLimiter(5, 15*time.Minute, 15*time.Minute),
-	}
-	loginURL, homeURL := web.Join(d.Cfg.BasePath, "/login"), web.Join(d.Cfg.BasePath, "/")
+	deps := app.Deps{DB: d.DB, Log: d.Log, Config: d.Cfg}
+	loginURL := web.Join(d.Cfg.BasePath, "/login")
 
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
@@ -83,35 +86,22 @@ func New(d Deps) (http.Handler, error) {
 	r.Use(cop.Handler)
 
 	r.Handle("/static/*", http.StripPrefix("/static", staticHandler(d.Static, d.Cfg.IsProd())))
-	r.Get("/healthz", h.Healthz)
+	r.Get("/healthz", healthz(deps))
 
 	r.Group(func(r chi.Router) {
 		r.Use(security.LoadUser(d.Sessions, cookie))
-		r.Post("/logout", h.Logout)
+		auth.Register(r, deps, auth.Setup{Sessions: d.Sessions, Cookie: cookie, PasswordParams: d.Params})
 		if !d.Cfg.IsProd() {
-			r.Get("/dev/ui", h.DevUI)
+			devui.Register(r, deps)
 		}
 
+		// Every page below needs a signed-in user and knows the chosen scope.
 		r.Group(func(r chi.Router) {
-			r.Use(security.RedirectIfAuthed(homeURL))
-			r.Get("/login", h.LoginForm)
-			r.Post("/login", h.Login)
-		})
-
-		r.Group(func(r chi.Router) {
-			r.Use(security.RequireAuth(loginURL), h.WithScope)
-			r.Get("/", h.Overview)
-			r.Get("/bonds", h.Bonds)
-			r.Post("/scope", h.SetScope)
-			r.Post("/bonds", h.CreateLot)
-			r.Get("/deposits", h.Deposits)
-			r.Post("/deposits", h.CreateDeposit)
-			r.Get("/deposits/{id}", h.Deposit)
-			r.Post("/deposits/{id}", h.UpdateDeposit)
-			r.Post("/deposits/{id}/ops/{op}/delete", h.DeleteDepositOp)
-			r.Post("/deposits/{id}/ops", h.AddDepositOp)
-			r.Post("/deposits/{id}/close", h.CloseDeposit)
-			r.Post("/deposits/{id}/delete", h.DeleteDeposit)
+			r.Use(security.RequireAuth(loginURL), access.ScopeMiddleware)
+			access.Register(r, deps)
+			overview.Register(r, deps)
+			bonds.Register(r, deps)
+			deposits.Register(r, deps)
 		})
 	})
 
@@ -127,4 +117,20 @@ func New(d Deps) (http.Handler, error) {
 		root = mw(root)
 	}
 	return root, nil
+}
+
+// healthz answers 200 when the database answers a trivial query.
+func healthz(deps app.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		var one int
+		if err := deps.DB.QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
+			deps.Log.Error("healthz", "err", err)
+			http.Error(w, "db unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write([]byte("ok"))
+	}
 }

@@ -1,26 +1,27 @@
-package pages
+package auth
 
 import (
-	"finance/internal/modules/common/web"
 	"finance/internal/modules/common/ui"
 	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
 )
 
-type LoginData struct {
+// LoginForm is what the login page shows again after a failed attempt.
+type LoginForm struct {
 	Username string
 	Error    string
 }
 
-templ Login(d LoginData) {
+templ LoginPage(form LoginForm) {
 	@layout.Auth("Вхід", "Увійдіть, щоб побачити свій портфель") {
 		<form method="post" action={ web.URL(ctx, "/login") } class="space-y-4" novalidate>
-			if d.Error != "" {
+			if form.Error != "" {
 				@ui.Alert(ui.AlertError, "") {
-					{ d.Error }
+					{ form.Error }
 				}
 			}
 			@ui.FormField(ui.FormFieldProps{For: "username", Label: "Ім'я користувача"}) {
-				@ui.Input(ui.InputProps{ID: "username", Name: "username", Value: d.Username, Autocomplete: "username", Required: true, Attrs: templ.Attributes{"autofocus": true, "autocapitalize": "none"}})
+				@ui.Input(ui.InputProps{ID: "username", Name: "username", Value: form.Username, Autocomplete: "username", Required: true, Attrs: templ.Attributes{"autofocus": true, "autocapitalize": "none"}})
 			}
 			@ui.FormField(ui.FormFieldProps{For: "password", Label: "Пароль"}) {
 				@ui.PasswordInput(ui.InputProps{ID: "password", Name: "password", Autocomplete: "current-password", Required: true})

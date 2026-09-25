@@ -12,7 +12,7 @@ Node.js — тільки для збірки (typescript, esbuild, echarts). У 
 
 Один Go-процес: HTTP-сервер (SSR на templ + htmx), SQLite у WAL-режимі, фонові горутини (прибирання сесій щогодини, щоденний бекап). Жодних мікросервісів, черг, Redis, Postgres, ORM.
 
-Потік запиту: `RequestID → realIP → logRequests → recover → securityHeaders → limitBody → mountBase(APP_BASE_PATH) → chi` → `views.Env` у context → `CrossOriginProtection` → `auth.LoadUser` → `RequireAuth`/`RedirectIfAuthed` → хендлер → `templ`.
+Потік запиту: `RequestID → realIP → logRequests → recover → securityHeaders → limitBody → mountBase(APP_BASE_PATH) → chi` → `web.Env` у context → `CrossOriginProtection` → `security.LoadUser` → `RequireAuth`/`RedirectIfAuthed` → хендлер → `templ`.
 
 Бінарник: `server` (сервер), `server healthcheck`, `server create-user --username X`, `server backup-now`.
 
@@ -21,16 +21,30 @@ Node.js — тільки для збірки (typescript, esbuild, echarts). У 
 ```
 cmd/server/            main: підкоманди, graceful shutdown, фонові задачі
 embed.go               //go:embed static (зібрані артефакти)
-internal/config/       env → Config, валідація
-internal/db/           Open (PRAGMA), Migrate; migrations/NNN_*.sql
-internal/auth/         паролі, сесії, rate limiter, middleware, ClientIP
-internal/backup/       VACUUM INTO + gzip + ротація + планувальник
-internal/bonds/        ОВДП: розрахунки (calc.go), синхронізація з НБУ (nbu.go), запити з видимістю (store.go)
-internal/deposits/     депозити: рушій розрахунку (calc.go), запити з видимістю (store.go)
-internal/fin/          спільна фін. математика (XIRR)
-internal/server/       роутер, middleware, статика (хеші, gzip)
-internal/handlers/     хендлери по фічах (auth.go, pages.go, health.go)
-internal/views/        env.go: URL()/Asset(); layouts/, pages/, components/{templui,ui}/
+internal/core/          інфраструктура, без бізнес-логіки:
+  config/              env → Config, валідація
+  database/            Open (PRAGMA), Migrate; migrations/NNN_*.sql
+  security/            паролі, сесії, користувачі, rate limiter, middleware, ClientIP
+  backup/              VACUUM INTO + gzip + ротація + планувальник
+  server/              роутер (реєструє модулі), middleware, статика, /healthz; e2e-тести
+internal/modules/       фічі; модуль = один Go-пакет з однаковими файлами:
+  <module>/models.go       сутності й типи
+  <module>/calculator.go   чиста бізнес-логіка (без БД/HTTP), покрита тестами
+  <module>/repository.go   SQL (Repository), видимість через access.Viewer
+  <module>/schemas.go      форми: читання, валідація (web.FieldErrors), назви полів
+  <module>/service.go      моделі сторінок (XxxPage) і їх збирання
+  <module>/router.go       Register(router, deps) + хендлери
+  <module>/*_page.templ    сторінки; інші .templ — компоненти модуля
+  bonds/  deposits/  overview/  auth/ (логін)  devui/ (/dev/ui)
+  common/              спільне для модулів:
+    app/     Deps{DB, Log, Config}: Now/Today, Render, Redirect, ServerError
+    access/  Viewer (хто дивиться) + Scope «Мій/група» (cookie, POST /scope)
+    money/   Kopecks, BasisPoints: парсинг, форматування, округлення
+    dates/   календарні дати YYYY-MM-DD
+    finmath/ XIRR
+    web/     URL()/Asset()/IsHTMX, FieldErrors
+    banks/   списки банків/брокерів
+    ui/      обгортки компонентів (ui.Button…), layout/, templui/ (згенероване CLI)
 web/css/app.css        Tailwind v4: токени, @theme, базові стилі
 web/ts/                main.ts + charts/ (острівці ECharts)
 web/static/            вендорне: htmx, шрифти Inter, favicon, JS templUI
@@ -59,16 +73,16 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 
 - **Згенеровані файли не комітимо**: `*_templ.go` і `static/` у .gitignore. Перед `go build`/`go test` — `make generate assets` (у `make build`/`make test` уже є).
 - Модуль називається `finance`; `gofumpt` налаштований з `module-path: finance`.
-- **Посилання**: тільки через `views.URL(ctx, "/path")` (і в Go, і в templ) — для href, `hx-*`, `action`, редиректів. Статика — `views.Asset(ctx, "css/app.css")` (додає `?v=<hash>`, кешується назавжди). Застосунок працює під `APP_BASE_PATH` (`/finance` у проді, може бути порожнім).
+- **Посилання**: тільки через `web.URL(ctx, "/path")` (і в Go, і в templ) — для href, `hx-*`, `action`, редиректів. Статика — `web.Asset(ctx, "css/app.css")` (додає `?v=<hash>`, кешується назавжди). Застосунок працює під `APP_BASE_PATH` (`/finance` у проді, може бути порожнім).
 - **Гроші — INTEGER у копійках, ніколи не float.** Дати — ISO 8601 у UTC (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`), відображення в Europe/Kyiv. Архів/soft-delete — поле `status`.
-- Таблиці SQLite — `STRICT`. Міграції: `internal/db/migrations/NNN_name.sql`, застосовуються при старті, кожна у своїй транзакції, облік у `schema_migrations`. Вже застосовану міграцію не редагуємо — тільки нова.
-- Real IP: при `TRUSTED_PROXY=true` береться **крайній правий** `X-Forwarded-For` (його додає наш тунель; ліві записи клієнт може підробити) і записується в `r.RemoteAddr`. Читати через `auth.ClientIP(r)`.
+- Таблиці SQLite — `STRICT`. Міграції: `internal/core/database/migrations/NNN_name.sql`, застосовуються при старті, кожна у своїй транзакції, облік у `schema_migrations`. Вже застосовану міграцію не редагуємо — тільки нова.
+- Real IP: при `TRUSTED_PROXY=true` береться **крайній правий** `X-Forwarded-For` (його додає наш тунель; ліві записи клієнт може підробити) і записується в `r.RemoteAddr`. Читати через `security.ClientIP(r)`.
 - Логи: `log/slog`, без паролів/токенів/query-рядків.
 
 ## UI
 
-- **Сторінки й фічі ніколи не імпортують `components/templui/*` напряму** — тільки обгортки `internal/views/components/ui` (`ui.Button`, `ui.FormField`, `ui.Card`, …). Новий templUI-компонент: `go tool templui add <name>` → обгортка в `ui/` → приклад на `/dev/ui`.
-- templUI v1.13.2 (стабільна; v2 перейменовано на shadcn-templ і вона в beta). Код у `components/templui/` — наш, але правимо його лише за потреби: `templui add` перезапише файли. JS компонентів — зовнішні файли `web/static/templui/js/*.min.js`, підключаються в `layouts.Base` через `ui.Scripts()`; URL будує `utils.ScriptURL` (перевизначено в `server.New` під base path + хеш).
+- **Сторінки й фічі ніколи не імпортують `components/templui/*` напряму** — тільки обгортки `internal/modules/common/ui` (`ui.Button`, `ui.FormField`, `ui.Card`, …). Новий templUI-компонент: `go tool templui add <name>` → обгортка в `ui/` → приклад на `/dev/ui`.
+- templUI v1.13.2 (стабільна; v2 перейменовано на shadcn-templ і вона в beta). Код у `common/ui/templui/` — наш, але правимо його лише за потреби: `templui add` перезапише файли. JS компонентів — зовнішні файли `web/static/templui/js/*.min.js`, підключаються в `layout.Base` через `ui.Scripts()`; URL будує `utils.ScriptURL` (перевизначено в `server.New` під base path + хеш).
 - **Дизайн-токени** — CSS-змінні в `web/css/app.css` (`--bg`, `--surface`, `--surface-2`, `--border`, `--text`, `--text-muted`, `--accent`, `--success`, `--danger`, `--warning`, `--info`, `--violet`). Tailwind-кольори: наші `bg/surface/surface-2/text/text-muted/success/danger/warning/info/violet` + templUI-імена (`background`, `card`, `muted`, `destructive`, …). **Акцент бренду = `primary`** (`accent` у templUI означає фон hover-стану). Жодних hex/`green-500` у наших компонентах.
 - Цифри/гроші — клас `tabular-nums`.
 - **Жодних inline-скриптів, `onclick=`, `style=""`** (CSP `'self'`). htmx налаштований через `<meta name="htmx-config">` (allowEval=false, selfRequestsOnly, без inline-стилів індикатора).
@@ -84,10 +98,10 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 
 - **Серверні сесії з непрозорим токеном, без JWT/PASETO.** Токен 32 байти (`crypto/rand`), у cookie — base64url, у БД — лише SHA-256. Абсолютний TTL (`SESSION_TTL`) + idle TTL (`SESSION_IDLE_TTL`), `last_seen_at` оновлюється не частіше ніж раз на 5 хв, прибирання прострочених — щогодини. Нова сесія на кожен вхід; вихід видаляє сесію з БД.
 - Cookie: `__Secure-finance_session` (prod) / `finance_session` (dev), `HttpOnly`, `Secure` (prod), `SameSite=Strict`, `Path=<base>`, без `Domain`.
-- Паролі: argon2id, PHC-рядок, `auth.DefaultParams` (64 МиБ, t=3, p=2); при вході хеш зі застарілими параметрами перераховується. Хешування серіалізоване (1 одночасно) — кожне займає 64 МиБ, а контейнер обмежений 128 МиБ. Довжина пароля 12–128. Імена користувачів нормалізуються до нижнього регістру (SQLite NOCASE не працює для кирилиці).
-- Логін: однакова відповідь і час для «немає користувача» / «неправильний пароль» (фейкова перевірка хешу). Rate limit **in-memory** (`auth.Limiter`): 5 невдалих спроб за 15 хв по username, 20 — по IP → блок 15 хв. Ліміт по IP ширший, бо через тунель обидва користувачі можуть мати один IP, і одруківки одного не мають блокувати іншого. Обрано замість таблиці, бо 2 користувачі й один процес; рестарт скидає лічильники — прийнятно.
+- Паролі: argon2id, PHC-рядок, `security.DefaultParams` (64 МиБ, t=3, p=2); при вході хеш зі застарілими параметрами перераховується. Хешування серіалізоване (1 одночасно) — кожне займає 64 МиБ, а контейнер обмежений 128 МиБ. Довжина пароля 12–128. Імена користувачів нормалізуються до нижнього регістру (SQLite NOCASE не працює для кирилиці).
+- Логін: однакова відповідь і час для «немає користувача» / «неправильний пароль» (фейкова перевірка хешу). Rate limit **in-memory** (`security.Limiter`): 5 невдалих спроб за 15 хв по username, 20 — по IP → блок 15 хв. Ліміт по IP ширший, бо через тунель обидва користувачі можуть мати один IP, і одруківки одного не мають блокувати іншого. Обрано замість таблиці, бо 2 користувачі й один процес; рестарт скидає лічильники — прийнятно.
 - **CSRF**: `http.CrossOriginProtection` (Go 1.25+) на всіх запитах + `SameSite=Strict`. Він відхиляє state-changing запити з `Sec-Fetch-Site: cross-site/same-site` (усі сучасні браузери), а без цього заголовка — порівнює `Origin` з `Host`; origin з `APP_PUBLIC_URL` додано як довірений на випадок, якщо тунель переписує `Host`. Synchronizer-токен не потрібен.
-- Middleware: `auth.LoadUser` (користувач у context → `auth.UserFrom(ctx)`), `auth.RequireAuth` (редірект на login; для htmx — `HX-Redirect`), `auth.RedirectIfAuthed` (для login).
+- Middleware: `security.LoadUser` (користувач у context → `access.ViewerFrom(ctx)`), `security.RequireAuth` (редірект на login; для htmx — `HX-Redirect`), `security.RedirectIfAuthed` (для login).
 - Користувачі без реєстрації: `server create-user --username X` (у Docker: `make create-user USERNAME=x`). Команда друкує час хешування — ним зручно підлаштувати `DefaultParams` під сервер (~200–400 мс).
 
 ### Реєстрації немає
@@ -98,28 +112,28 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 
 Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runner `[self-hosted, finance]` (як у weather-forecast): checkout → копія `.env` з `$ENV_DIR` (дефолт `~/finance-env`) → `docker compose build` → `up -d --wait` (healthcheck) → `docker image prune`. **База й бекапи на сервері — лише поза workspace** (`HOST_DATA_DIR`, `HOST_BACKUP_DIR` в `.env`): `actions/checkout` робить `git clean -ffdx`. Проєкт compose завжди `finance` → контейнер `finance-finance-1`.
 
-## ОВДП (`internal/bonds`)
+## ОВДП (`internal/modules/bonds`)
 
 - **Папір ≠ покупка.** `bonds` + `bond_payments` — довідник з НБУ (`bank.gov.ua/depo_securities?json`, лише UAH): синхронізація при старті й щодня; рядки змінюються тільки коли щось змінилося в НБУ (інакше щоденний бекап не пропускався б). `bond_lots` — покупка (9 шт. разом = один актив).
 - **Розрахунки тільки з графіка виплат НБУ**, не зі ставки: `rate_bp` (auk_proc) у багатьох паперів не збігається з купоном, купони змінюються з часом. Лоту належать виплати з датою **строго після** дати покупки; проданий лот — до дати продажу + сума продажу замість погашення.
-- Усе похідне рахується в `bonds.Summarize`/`Aggregate` і не зберігається: вкладено, разом до виплати, купони, отримано (дата ≤ сьогодні), залишилось, наступна виплата, кількість виплат, прибуток, дохідність (XIRR — float допустимий, це ставка, не гроші), реінвестовано (покупки з `funding=payouts`), вільний залишок = отримано − реінвестовано.
+- Усе похідне рахується в `CalculatePurchase`/`CalculatePortfolio` (calculator.go) і не зберігається: вкладено, разом до виплати, купони, отримано (дата ≤ сьогодні), залишилось, наступна виплата, кількість виплат, прибуток, дохідність (XIRR — float допустимий, це ставка, не гроші), реінвестовано (покупки з `funding=payouts`), вільний залишок = отримано − реінвестовано.
 - **Статус не зберігається:** `sold` (є `sold_at`), `paid` (минула дата погашення), інакше `active`.
-- **Видимість:** `group_id NULL` — особиста (лише власник), інакше спільна для групи власника. Правило — константа `visible` у store.go, використовується в усіх читаннях/записах. Спільну покупку редагує будь-хто з групи; зробити її знову особистою може лише власник. Групи: `server create-user --username X --group Назва`; міграція 002 поклала наявних користувачів у групу «Зоопарк».
+- **Видимість:** `group_id NULL` — особиста (лише власник), інакше спільна для групи власника. Правило — `access.Viewer.CanSeeSQL`/`InScopeSQL`, використовується в усіх читаннях/записах репозиторіїв. Спільну покупку редагує будь-хто з групи; зробити її знову особистою може лише власник. Групи: `server create-user --username X --group Назва`; міграція 002 поклала наявних користувачів у групу «Зоопарк».
 - Календарні дати (`purchase_date`, `pay_date`, `maturity_date`, `sold_at`) — `YYYY-MM-DD`, порівнюються як текст.
 
-## Депозити (`internal/deposits`)
+## Депозити (`internal/modules/deposits`)
 
 - Рушій відтворює виписку monobank (тест `TestMonobankStatement`, 48 нарахувань): проценти щодня на тіло × ставка / 365|366; гроші, внесені в день D, працюють з D+1; проведення 1-го числа й у день виплати (наступний день після місячної річниці відкриття, обрізаний до довжини місяця) та в день після закінчення; **нарахування = round(сума з дати відкриття) − вже проведене** (точні дроби `math/big`, без float); ПДФО й військовий збір — окремо з кожного нарахування, округлення half up. У червні–серпні 2026 банк рахував збір інакше (±1 коп. у 5 рядках) — з вересня збігається все.
 - Режими: `payout` (щомісяця на картку), `capitalize` (до тіла), `end` (у кінці строку). Автопоповнення (сума + число місяця, з дати відкриття) генерується, не зберігається. Поповнення/зняття — `deposit_operations`; відкриття = перша операція. Дострокове закриття — `closed_at` + фактично отримана сума.
-- Нічого похідного не зберігається: статус, тіло, нараховано/податки/чистими до сьогодні й за весь строк, наступна виплата, XIRR — з `deposits.Summarize`. Видимість — як у ОВДП (`visible` у store.go).
+- Нічого похідного не зберігається: статус, тіло, нараховано/податки/чистими до сьогодні й за весь строк, наступна виплата, XIRR — з `CalculateDeposit`. Видимість — як у ОВДП (`access.Viewer`).
 
 ## Вкладки
 
-`/` — Огляд (усі класи активів разом), `/bonds` — ОВДП, `/deposits` — депозити (`/deposits/{id}` — виписка). Новий клас активів (REIT) = новий пакет + вкладка + блок в Огляді. Перемикач «Мій / група» повертає на сторінку з Referer (тільки шлях під нашим base).
+`/` — Огляд (усі класи активів разом), `/bonds` — ОВДП (`/bonds/{id}` — редагування/видалення покупки), `/deposits` — депозити (`/deposits/{id}` — виписка). Новий клас активів (REIT) = новий модуль (скопіювати структуру deposits) + `Register` у `core/server/server.go` + пункт у `layout.navigation` + блок в Огляді. Перемикач «Мій / група» повертає на сторінку з Referer (тільки шлях під нашим base).
 
 ## Бекапи
 
-`internal/backup`: щодня о `BACKUP_TIME` (Europe/Kyiv) — `VACUUM INTO` → `integrity_check` (read-only) → якщо SHA-256 = останній бекап, пропуск → інакше `finance-YYYY-MM-DD.db.gz` (tmp + fsync + rename) → ротація (N денних + перший бекап кожного з M місяців). Відновлення — README.
+`internal/core/backup`: щодня о `BACKUP_TIME` (Europe/Kyiv) — `VACUUM INTO` → `integrity_check` (read-only) → якщо SHA-256 = останній бекап, пропуск → інакше `finance-YYYY-MM-DD.db.gz` (tmp + fsync + rename) → ротація (N денних + перший бекап кожного з M місяців). Відновлення — README.
 
 ## Заборонено
 
@@ -127,8 +141,8 @@ Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runn
 - JWT/PASETO, токени в localStorage — лише серверні сесії.
 - CDN, Google Fonts, будь-які зовнішні ресурси (CSP `'self'`).
 - Inline `<script>`, `on*=`-атрибути, `style=""`, `unsafe-inline`, `eval`.
-- Прямий імпорт `components/templui/*` зі сторінок/фіч — тільки через `ui.*`.
-- Захардкоджені шляхи без `views.URL`/`views.Asset`.
+- Прямий імпорт `common/ui/templui/*` зі сторінок/фіч — тільки через `ui.*`.
+- Захардкоджені шляхи без `web.URL`/`web.Asset`.
 - React/Vue/Svelte/Alpine, Postgres, Redis, ORM, Node у рантаймі.
 - Секрети в репозиторії (`.env` у .gitignore).
 

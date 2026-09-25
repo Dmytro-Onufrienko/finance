@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"finance/internal/core/security"
 	"finance/internal/core/config"
 	"finance/internal/core/database"
+	"finance/internal/core/security"
 
 	"golang.org/x/term"
 )

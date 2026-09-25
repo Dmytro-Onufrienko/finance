@@ -1,0 +1,155 @@
+package deposits
+
+import (
+	"context"
+	"strconv"
+
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/money"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
+)
+
+const editDepositModalID = "edit-deposit"
+
+// DepositPageView is the page of one deposit (GET /deposits/{id}).
+templ DepositPageView(page DepositPage) {
+	{{ deposit, calculation := page.Deposit, page.Calculation }}
+	@layout.App("Депозит", "deposits") {
+		<div class="mb-2">
+			<a href={ web.URL(ctx, "/deposits") } class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text">
+				@ui.Icon("arrow-left", "size-4")
+				Депозити
+			</a>
+		</div>
+		@ui.PageHeader(
+			deposit.Bank+" · "+deposit.Rate.Format(),
+			dates.Format(deposit.OpenDate)+" — "+dates.Format(deposit.EndDate)+" · "+interestModeLabel(deposit.InterestMode),
+			depositHeaderActions(calculation.Status),
+		)
+		@ui.Modal(ui.ModalProps{ID: editDepositModalID, Title: "Редагувати депозит"}) {
+			@DepositFormFields(page.EditForm)
+		}
+		<div class="space-y-8">
+			@ui.Grid(4) {
+				@ui.StatCard(ui.StatCardProps{Title: "Тіло", Value: calculation.Principal.Format(), Caption: "внесено " + calculation.Contributed.Format(), Icon: "piggy-bank"})
+				@ui.StatCard(ui.StatCardProps{Title: "Нараховано", Value: calculation.InterestSoFar.Gross.Format(), Caption: "з дати відкриття, до податків", Icon: "percent"})
+				@ui.StatCard(ui.StatCardProps{Title: "Податок + збір", Value: calculation.InterestSoFar.Withheld().Format(), Tone: ui.ToneDanger, Caption: "ПДФО " + calculation.InterestSoFar.IncomeTax.Format() + " · ВЗ " + calculation.InterestSoFar.MilitaryLevy.Format(), Icon: "landmark"})
+				@ui.StatCard(ui.StatCardProps{Title: "Чистими", Value: calculation.InterestSoFar.Net().Format(), Tone: ui.ToneSuccess, Caption: "за весь строк " + calculation.InterestFullTerm.Net().Format(), Icon: "banknote"})
+			}
+			<div class="grid gap-6 lg:grid-cols-3">
+				<section class="lg:col-span-2 space-y-3" aria-labelledby="statement">
+					<div class="flex items-end justify-between">
+						<h2 id="statement" class="text-lg font-semibold">Операції</h2>
+						<span class="text-xs text-text-muted">прогноз — без нових ручних поповнень</span>
+					</div>
+					@statementFilterTabs(page)
+					if past := page.statementPart(true); len(past) > 0 {
+						@StatementTable(page, past)
+					} else {
+						<p class="rounded-2xl border bg-surface px-4 py-6 text-center text-sm text-text-muted">Таких операцій ще не було.</p>
+					}
+					if projection := page.statementPart(false); len(projection) > 0 {
+						<details class="group rounded-2xl border bg-surface/50">
+							<summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm text-text-muted hover:text-text">
+								<span>Прогноз до кінця строку · { strconv.Itoa(len(projection)) } операцій</span>
+								@ui.Icon("chevron-down", "size-4 transition-transform group-open:rotate-180")
+							</summary>
+							<div class="p-2 pt-0 opacity-60">
+								@StatementTable(page, projection)
+							</div>
+						</details>
+					}
+				</section>
+				<aside class="space-y-6">
+					@OperationsPanel(page)
+					if calculation.Status == StatusActive {
+						@ui.Card(ui.CardProps{Title: "Закрити достроково", Description: "Вкажіть дату й суму, яку фактично отримали."}) {
+							@earlyClosingForm(page)
+						}
+					}
+					@taxSummary(page)
+					@deleteDepositButton(page)
+				</aside>
+			</div>
+		</div>
+	}
+}
+
+templ depositHeaderActions(status DepositStatus) {
+	{{ label, tone := statusBadge(status) }}
+	@ui.BadgeText(tone, label)
+	@ui.ModalTrigger(editDepositModalID) {
+		@ui.Button(ui.ButtonProps{Variant: ui.ButtonSecondary, Size: ui.SizeSm, IconLeft: "pencil"}) {
+			Редагувати
+		}
+	}
+}
+
+func statusBadge(status DepositStatus) (string, ui.Tone) {
+	switch status {
+	case StatusMatured:
+		return "завершений", ui.ToneNeutral
+	case StatusClosedEarly:
+		return "закритий достроково", ui.ToneWarning
+	default:
+		return "активний", ui.ToneAccent
+	}
+}
+
+templ statementFilterTabs(page DepositPage) {
+	<nav class="flex flex-wrap gap-1" aria-label="Фільтр операцій">
+		for _, option := range statementFilters {
+			<a
+				href={ statementFilterURL(ctx, page.Deposit.ID, option.Filter) }
+				if option.Filter == page.Filter {
+					aria-current="page"
+				}
+				class={ "rounded-lg px-3 py-1.5 text-sm", templ.KV("bg-primary/15 text-primary font-medium", option.Filter == page.Filter), templ.KV("text-text-muted hover:bg-surface-2 hover:text-text", option.Filter != page.Filter) }
+			>{ option.Label }</a>
+		}
+	</nav>
+}
+
+func statementFilterURL(ctx context.Context, depositID int64, filter StatementFilter) string {
+	if filter == FilterAll {
+		return web.URL(ctx, depositPath(depositID))
+	}
+	return web.URL(ctx, depositPath(depositID)+"?show="+string(filter))
+}
+
+templ taxSummary(page DepositPage) {
+	{{ fullTerm := page.Calculation.InterestFullTerm }}
+	@ui.Card(ui.CardProps{Title: "Податки за весь строк"}) {
+		<dl class="space-y-2 text-sm">
+			<div class="flex justify-between"><dt class="text-text-muted">Проценти</dt><dd class="tabular-nums">{ fullTerm.Gross.Format() }</dd></div>
+			<div class="flex justify-between"><dt class="text-text-muted">ПДФО { page.Deposit.IncomeTaxRate.Format() }</dt><dd class="tabular-nums text-danger">−{ fullTerm.IncomeTax.Format() }</dd></div>
+			<div class="flex justify-between"><dt class="text-text-muted">Військовий збір { page.Deposit.MilitaryLevyRate.Format() }</dt><dd class="tabular-nums text-danger">−{ fullTerm.MilitaryLevy.Format() }</dd></div>
+			<div class="flex justify-between border-t pt-2 font-semibold"><dt>Чистими</dt><dd class="tabular-nums text-success">{ fullTerm.Net().Format() }</dd></div>
+			if page.Calculation.HasYield {
+				<div class="flex justify-between text-xs text-text-muted"><dt>Ефективна чиста дохідність</dt><dd class="tabular-nums">{ money.FormatRatio(page.Calculation.NetYield) }</dd></div>
+			}
+		</dl>
+	}
+}
+
+templ deleteDepositButton(page DepositPage) {
+	@ui.Modal(ui.ModalProps{
+		ID:          "delete-deposit",
+		Title:       "Видалити депозит?",
+		Description: "Депозит і всі його операції буде видалено назавжди.",
+		Trigger:     ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonGhost, IconLeft: "trash-2", Class: "text-danger"}, "Видалити депозит"),
+	}) {
+		<form method="post" action={ web.URL(ctx, depositPath(page.Deposit.ID)+"/delete") } class="flex justify-end gap-2 pt-2">
+			@ui.ModalClose() {
+				@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+					Скасувати
+				}
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", Variant: ui.ButtonDanger}) {
+				Видалити
+			}
+		</form>
+	}
+}

@@ -1,0 +1,77 @@
+package deposits
+
+import (
+	"strconv"
+
+	"finance/internal/modules/common/banks"
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/web"
+)
+
+// DepositCard shows one deposit on the tab; the whole card links to its page.
+templ DepositCard(row DepositRow, showOwner bool, today string) {
+	{{ deposit, calculation := row.Deposit, row.Calculation }}
+	{{ daysPassed, daysInTerm := termProgress(deposit, today) }}
+	<a href={ web.URL(ctx, depositPath(deposit.ID)) } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-4 hover:border-primary/40 transition-colors">
+		<header class="flex items-start justify-between gap-3">
+			<div class="min-w-0 space-y-1">
+				<div class="flex flex-wrap items-center gap-2">
+					@ui.BadgeText(banks.BadgeTone(deposit.Bank), deposit.Bank)
+					<h3 class="font-semibold">Депозит { deposit.Rate.Format() }</h3>
+				</div>
+				<p class="text-xs text-text-muted">
+					{ dates.Format(deposit.OpenDate) } — { dates.Format(deposit.EndDate) } · { interestModeLabel(deposit.InterestMode) }
+					if deposit.Name != "" {
+						· { deposit.Name }
+					}
+				</p>
+			</div>
+			if showOwner {
+				<span class="inline-flex items-center gap-1 text-xs text-text-muted shrink-0" title="Хто відкрив">
+					@ui.Icon("user", "size-3.5")
+					{ deposit.OwnerName }
+				</span>
+			}
+		</header>
+		<dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+			<div>
+				<dt class="text-text-muted">Тіло</dt>
+				<dd class="font-semibold tabular-nums">{ calculation.Principal.Format() }</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">Отримано чистими</dt>
+				<dd class="font-semibold tabular-nums text-success">{ calculation.InterestSoFar.Net().Format() }</dd>
+			</div>
+			<div>
+				<dt class="text-text-muted">Податок + збір</dt>
+				<dd class="tabular-nums">{ calculation.InterestSoFar.Withheld().Format() }</dd>
+			</div>
+			<div class="text-right">
+				<dt class="text-text-muted">За весь строк</dt>
+				<dd class="tabular-nums">{ calculation.InterestFullTerm.Net().Format() } <span class="text-xs text-text-muted">чистими</span></dd>
+			</div>
+		</dl>
+		<footer class="border-t pt-3 space-y-2 text-xs text-text-muted">
+			<div class="flex items-center justify-between gap-2">
+				<span>
+					if deposit.HasAutoTopUp() {
+						автопоповнення { deposit.AutoTopUpAmount.Format() } { strconv.Itoa(deposit.AutoTopUpDay) }-го ·
+					}
+					минуло { strconv.Itoa(daysPassed) } з { strconv.Itoa(daysInTerm) } дн.
+				</span>
+				if calculation.NextPayout != nil {
+					<span class="tabular-nums text-text">{ dates.Format(calculation.NextPayout.Date) } → { calculation.NextPayout.Amount.Format() }</span>
+				}
+			</div>
+			<progress class="payout-progress" value={ strconv.Itoa(daysPassed) } max={ strconv.Itoa(daysInTerm) }></progress>
+		</footer>
+	</a>
+}
+
+// termProgress: days passed and days in the term, for the progress bar.
+func termProgress(deposit Deposit, today string) (daysPassed, daysInTerm int) {
+	daysInTerm = max(dates.DaysBetween(deposit.OpenDate, deposit.EndDate), 1)
+	daysPassed = min(max(dates.DaysBetween(deposit.OpenDate, today), 0), daysInTerm)
+	return daysPassed, daysInTerm
+}

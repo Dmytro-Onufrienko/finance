@@ -71,7 +71,7 @@ typecheck:
 
 lint: generate assets
 	$(GOLANGCI) run ./...
-	$(TEMPL) fmt -fail internal/views
+	$(TEMPL) fmt -fail internal
 
 test: generate assets
 	go test ./...

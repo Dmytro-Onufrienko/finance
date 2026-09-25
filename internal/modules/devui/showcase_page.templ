@@ -1,12 +1,12 @@
-package pages
+package devui
 
 import (
 	"finance/internal/modules/common/ui"
 	"finance/internal/modules/common/ui/layout"
 )
 
-// DevUI is the component showcase ("storybook"), development only.
-templ DevUI(charts map[string]ui.ChartData) {
+// ShowcasePage is the component showcase ("storybook"), development only.
+templ ShowcasePage(charts map[string]ui.ChartData) {
 	@layout.App("UI-кіт", "") {
 		@ui.PageHeader("UI-кіт", "Усі компоненти ui.* у всіх варіантах. Доступно лише при APP_ENV=development.", nil)
 		<div class="space-y-10">

@@ -1,0 +1,120 @@
+package deposits
+
+import (
+	"finance/internal/modules/common/banks"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
+)
+
+const newDepositModalID = "add-deposit"
+
+templ addDepositButton() {
+	@ui.ModalTrigger(newDepositModalID) {
+		@ui.Button(ui.ButtonProps{IconLeft: "plus"}) {
+			Додати депозит
+		}
+	}
+}
+
+templ depositFormModal(view DepositFormView) {
+	@ui.Modal(ui.ModalProps{ID: newDepositModalID, Title: "Новий депозит", Description: "Проценти, податок і військовий збір рахуються з дати відкриття."}) {
+		@DepositFormFields(view)
+	}
+}
+
+// DepositFormPage shows the form on its own page (no-JS fallback after a failed submit).
+templ DepositFormPage(view DepositFormView) {
+	@layout.App("Депозит", "deposits") {
+		@ui.PageHeader("Депозит", "", nil)
+		@ui.Card(ui.CardProps{Class: "max-w-2xl"}) {
+			@DepositFormFields(view)
+		}
+	}
+}
+
+// DepositFormFields creates (Action "/deposits") or edits a deposit. htmx
+// posts it and swaps it in place: on errors the server returns it again (422).
+templ DepositFormFields(view DepositFormView) {
+	{{ form, errors := view.Form, view.Errors }}
+	<form
+		id="deposit-form"
+		method="post"
+		action={ web.URL(ctx, view.Action) }
+		hx-post={ web.URL(ctx, view.Action) }
+		hx-target="this"
+		hx-swap="outerHTML"
+		class="space-y-4"
+		novalidate
+	>
+		if errors.Has(web.FormError) {
+			@ui.Alert(ui.AlertError, "") {
+				{ errors[web.FormError] }
+			}
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "deposit-bank", Label: "Банк", Error: errors[fieldBank], Required: true}) {
+				@ui.Select(ui.SelectProps{ID: "deposit-bank", Name: fieldBank, Placeholder: "Оберіть банк", Options: banks.Options(banks.DepositBanks), Selected: form.Bank, HasError: errors.Has(fieldBank)})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-name", Label: "Назва / № договору", Error: errors[fieldName]}) {
+				@ui.Input(ui.InputProps{ID: "deposit-name", Name: fieldName, Value: form.Name, Placeholder: "необов'язково"})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-amount", Label: "Сума відкриття, ₴", Hint: "подальші поповнення — на сторінці депозиту", Error: errors[fieldOpeningAmount], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-amount", Name: fieldOpeningAmount, Value: form.OpeningAmount, Placeholder: "10000", HasError: errors.Has(fieldOpeningAmount), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-rate", Label: "Ставка, % річних", Error: errors[fieldRate], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-rate", Name: fieldRate, Value: form.Rate, Placeholder: "16", HasError: errors.Has(fieldRate), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-open-date", Label: "Дата відкриття", Error: errors[fieldOpenDate], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-open-date", Name: fieldOpenDate, Type: "date", Value: form.OpenDate, HasError: errors.Has(fieldOpenDate)})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-end-date", Label: "Дата закінчення", Error: errors[fieldEndDate], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-end-date", Name: fieldEndDate, Type: "date", Value: form.EndDate, HasError: errors.Has(fieldEndDate)})
+			}
+		</div>
+		@ui.FormField(ui.FormFieldProps{Label: "Проценти", Error: errors[fieldInterestMode]}) {
+			@ui.RadioCards(fieldInterestMode, form.InterestMode, []ui.RadioOption{
+				{Value: string(InterestPaidMonthly), Label: "Щомісяця на картку"},
+				{Value: string(InterestCapitalized), Label: "Капіталізація", Hint: "додаються до тіла депозиту"},
+				{Value: string(InterestAtEnd), Label: "У кінці строку"},
+			})
+		}
+		<div class="rounded-xl border bg-surface-2/40 p-3 space-y-3">
+			@ui.Checkbox(ui.CheckboxProps{ID: "deposit-auto", Name: fieldHasAutoTopUp, Value: "1", Label: "Автопоповнення щомісяця", Checked: form.HasAutoTopUp})
+			<div class="grid gap-4 sm:grid-cols-2">
+				@ui.FormField(ui.FormFieldProps{For: "deposit-auto-amount", Label: "Сума, ₴", Error: errors[fieldAutoTopUpAmount]}) {
+					@ui.Input(ui.InputProps{ID: "deposit-auto-amount", Name: fieldAutoTopUpAmount, Value: form.AutoTopUpAmount, Placeholder: "1000", HasError: errors.Has(fieldAutoTopUpAmount), Attrs: templ.Attributes{"inputmode": "decimal"}})
+				}
+				@ui.FormField(ui.FormFieldProps{For: "deposit-auto-day", Label: "Число місяця", Error: errors[fieldAutoTopUpDay]}) {
+					@ui.Input(ui.InputProps{ID: "deposit-auto-day", Name: fieldAutoTopUpDay, Type: "number", Value: form.AutoTopUpDay, Placeholder: "1", HasError: errors.Has(fieldAutoTopUpDay), Attrs: templ.Attributes{"min": "1", "max": "31"}})
+				}
+			</div>
+		</div>
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "deposit-tax", Label: "ПДФО, %", Error: errors[fieldIncomeTaxRate]}) {
+				@ui.Input(ui.InputProps{ID: "deposit-tax", Name: fieldIncomeTaxRate, Value: form.IncomeTaxRate, HasError: errors.Has(fieldIncomeTaxRate), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-levy", Label: "Військовий збір, %", Error: errors[fieldMilitaryLevyRate]}) {
+				@ui.Input(ui.InputProps{ID: "deposit-levy", Name: fieldMilitaryLevyRate, Value: form.MilitaryLevyRate, HasError: errors.Has(fieldMilitaryLevyRate), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		if view.GroupName != "" {
+			<div class="rounded-xl border bg-surface-2/40 px-3 py-2.5">
+				@ui.Checkbox(ui.CheckboxProps{ID: "deposit-shared", Name: fieldShared, Value: "1", Label: "Спільний — видно групі «" + view.GroupName + "»", Checked: form.Shared})
+			</div>
+		}
+		@ui.FormField(ui.FormFieldProps{For: "deposit-note", Label: "Нотатка", Error: errors[fieldNote]}) {
+			@ui.Textarea(ui.TextareaProps{ID: "deposit-note", Name: fieldNote, Value: form.Note, Rows: 2})
+		}
+		<div class="flex justify-end gap-2 pt-2">
+			@ui.ModalClose() {
+				@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+					Скасувати
+				}
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", IconLeft: "check"}) {
+				Зберегти
+			}
+		</div>
+	</form>
+}

@@ -249,8 +249,10 @@ func (r *Repository) UpdatePurchase(ctx context.Context, viewer access.Viewer, i
 	soldAt, saleAmount := saleColumns(input)
 	canSee, canSeeArgs := viewer.CanSeeSQL("l")
 	ownerOnly, ownerArgs := viewer.OwnerOnlyIfPersonalSQL("l", groupID)
-	args := []any{groupID, bond.ID, input.Bank, input.Quantity, input.PricePerBond, input.Fee, input.PurchaseDate,
-		input.Funding, soldAt, saleAmount, input.Note, id}
+	args := []any{
+		groupID, bond.ID, input.Bank, input.Quantity, input.PricePerBond, input.Fee, input.PurchaseDate,
+		input.Funding, soldAt, saleAmount, input.Note, id,
+	}
 	args = append(append(args, canSeeArgs...), ownerArgs...)
 	result, err := r.db.ExecContext(ctx, `UPDATE bond_lots AS l SET
 		group_id = ?, bond_id = ?, bank = ?, quantity = ?, price = ?, fee = ?, purchase_date = ?, funding = ?,

@@ -3,6 +3,7 @@ package bonds
 import (
 	"context"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"finance/internal/modules/common/access"
@@ -19,20 +20,21 @@ type PurchaseRow struct {
 
 // PortfolioPage is everything the ОВДП page shows.
 type PortfolioPage struct {
-	Scope          access.Scope
-	GroupName      string
-	Today          string
+	Scope           access.Scope
+	GroupName       string
+	Today           string
 	ActivePurchases []PurchaseRow
-	BondCount      int64           // pieces in active purchases
-	ArchivedCount  int             // redeemed + sold purchases
-	ActiveTotals   PortfolioTotals // active purchases only
-	AllTotals      PortfolioTotals // incl. archived: received, reinvested
-	PayoutChart    *ui.ChartData   // coupons and redemptions, next 12 months
-	PurchaseForm   PurchaseFormView
+	BondCount       int64           // pieces in active purchases
+	ArchivedCount   int             // redeemed + sold purchases
+	ActiveTotals    PortfolioTotals // active purchases only
+	AllTotals       PortfolioTotals // incl. archived: received, reinvested
+	PayoutChart     *ui.ChartData   // coupons and redemptions, next 12 months
+	PurchaseForm    PurchaseFormView
 }
 
 // PurchaseFormView is the purchase form with everything it needs to render.
 type PurchaseFormView struct {
+	PurchaseID  int64 // 0 = a new purchase
 	Form        PurchaseForm
 	Errors      web.FieldErrors
 	BondsOnSale []Bond
@@ -89,3 +91,13 @@ func SyncFromNBU(ctx context.Context, repository *Repository, log *slog.Logger) 
 	}
 	log.Info("nbu sync", "bonds", len(bonds), "changed", changed)
 }
+
+// Action is where the form posts: /bonds for a new purchase, /bonds/{id} to edit.
+func (view PurchaseFormView) Action() string {
+	if view.PurchaseID == 0 {
+		return "/bonds"
+	}
+	return purchasePath(view.PurchaseID)
+}
+
+func purchasePath(id int64) string { return "/bonds/" + strconv.FormatInt(id, 10) }

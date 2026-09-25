@@ -10,8 +10,11 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec, errcheck]
-      - path: internal/views/components/templui/
+      - path: internal/modules/common/ui/templui/
         linters: [gosec, errcheck, staticcheck]
+      # Repositories append access.Viewer SQL fragments (constants; values go as ? args).
+      - path: internal/modules/.*/repository\.go
+        text: G202
 formatters:
   enable:
     - gofumpt
@@ -20,4 +23,4 @@ formatters:
       module-path: finance
   exclusions:
     paths:
-      - internal/views/components/templui/
+      - internal/modules/common/ui/templui/

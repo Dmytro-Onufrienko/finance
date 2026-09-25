@@ -142,8 +142,10 @@ func (r *Repository) Update(ctx context.Context, viewer access.Viewer, id int64,
 	autoAmount, autoDay, autoFrom := autoTopUpColumns(input)
 	canSee, canSeeArgs := viewer.CanSeeSQL("d")
 	ownerOnly, ownerArgs := viewer.OwnerOnlyIfPersonalSQL("d", groupID)
-	args := []any{groupID, input.Bank, input.Name, input.Rate, input.OpenDate, input.EndDate, input.InterestMode,
-		input.IncomeTaxRate, input.MilitaryLevyRate, autoAmount, autoDay, autoFrom, input.Note, id}
+	args := []any{
+		groupID, input.Bank, input.Name, input.Rate, input.OpenDate, input.EndDate, input.InterestMode,
+		input.IncomeTaxRate, input.MilitaryLevyRate, autoAmount, autoDay, autoFrom, input.Note, id,
+	}
 	args = append(append(args, canSeeArgs...), ownerArgs...)
 	result, err := tx.ExecContext(ctx, `UPDATE deposits AS d SET
 		group_id = ?, bank = ?, name = ?, rate_bp = ?, open_date = ?, end_date = ?, interest_mode = ?, tax_bp = ?, levy_bp = ?,

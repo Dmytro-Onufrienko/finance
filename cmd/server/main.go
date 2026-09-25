@@ -22,12 +22,12 @@ import (
 	_ "time/tzdata" // distroless has no zoneinfo; embed it for Europe/Kyiv
 
 	"finance"
-	"finance/internal/core/security"
 	"finance/internal/core/backup"
-	"finance/internal/bonds"
 	"finance/internal/core/config"
 	"finance/internal/core/database"
+	"finance/internal/core/security"
 	"finance/internal/core/server"
+	"finance/internal/modules/bonds"
 )
 
 func main() {
@@ -104,19 +104,8 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	go newBackup(cfg, sqlDB, log).Schedule(ctx, cfg.BackupHour, cfg.BackupMinute)
 
 	// ОВДП list and payment schedules from the NBU: at startup, then daily.
-	go every(ctx, 24*time.Hour, func() {
-		list, err := bonds.FetchNBU(ctx, bonds.NBUURL)
-		if err != nil {
-			log.Error("nbu sync", "err", err)
-			return
-		}
-		n, err := bonds.SyncBonds(ctx, sqlDB, list, time.Now())
-		if err != nil {
-			log.Error("nbu sync", "err", err)
-			return
-		}
-		log.Info("nbu sync", "bonds", len(list), "changed", n)
-	})
+	bondRepository := bonds.NewRepository(sqlDB)
+	go every(ctx, 24*time.Hour, func() { bonds.SyncFromNBU(ctx, bondRepository, log) })
 
 	handler, err := server.New(server.Deps{Cfg: cfg, DB: sqlDB, Log: log, Static: static, Sessions: sessions})
 	if err != nil {

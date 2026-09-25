@@ -1,0 +1,62 @@
+package overview
+
+import (
+	"strconv"
+
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/money"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
+)
+
+templ OverviewPageView(page OverviewPage) {
+	@layout.App("Огляд", "overview") {
+		@ui.PageHeader("Огляд", page.subtitle(), nil)
+		<div class="space-y-8">
+			@ui.Grid(4) {
+				@ui.StatCard(ui.StatCardProps{Title: "Капітал у роботі", Value: page.capitalAtWork().FormatRounded(), Caption: "ОВДП + депозити", Icon: "wallet"})
+				@ui.StatCard(ui.StatCardProps{Title: "Отримано доходу", Value: page.incomeReceived().FormatRounded(), Tone: ui.ToneSuccess, Caption: "купони + чисті проценти", Icon: "banknote"})
+				@ui.StatCard(ui.StatCardProps{Title: "Очікується доходу", Value: page.incomeAhead().FormatRounded(), Tone: ui.ToneAccent, Caption: "до кінця строків активних", Icon: "calendar-clock"})
+				@ui.StatCard(ui.StatCardProps{Title: "Податки сплачено", Value: page.InterestSoFar.Withheld().FormatRounded(), Tone: ui.ToneDanger, Caption: "ПДФО + військовий збір з депозитів", Icon: "landmark"})
+			}
+			@ui.Grid(2) {
+				@assetClassCard("/bonds", "landmark", "text-primary", "ОВДП", page.Bonds.Invested) {
+					{ strconv.Itoa(page.Bonds.PurchaseCount) } активних
+					if page.Bonds.HasYield {
+						· дохідність { money.FormatRatio(page.Bonds.Yield) }
+					}
+					· без податку
+				}
+				@assetClassCard("/deposits", "piggy-bank", "text-info", "Депозити", page.DepositPrincipal) {
+					{ strconv.Itoa(page.DepositCount) } активних
+					if page.NextDepositPay != nil {
+						· наступна виплата { dates.Format(page.NextDepositPay.Date) } → { page.NextDepositPay.Amount.Format() }
+					}
+				}
+			}
+			if page.IncomeChart != nil {
+				@ui.Card(ui.CardProps{Title: "Надходження на 12 місяців", Description: "Купони, чисті проценти й повернення тіла за активними активами"}) {
+					@ui.Chart("overview-chart", "bar", *page.IncomeChart)
+				}
+			}
+		</div>
+	}
+}
+
+// assetClassCard links to an asset tab; children are the caption.
+templ assetClassCard(path, icon, iconColor, title string, amount money.Kopecks) {
+	<a href={ web.URL(ctx, path) } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-3 hover:border-primary/40 transition-colors">
+		<div class="flex items-center justify-between">
+			<h2 class="flex items-center gap-2 font-semibold">
+				@ui.Icon(icon, "size-4 "+iconColor)
+				{ title }
+			</h2>
+			@ui.Icon("chevron-right", "size-4 text-text-muted")
+		</div>
+		<div class="text-2xl font-bold tabular-nums">{ amount.FormatRounded() }</div>
+		<p class="text-sm text-text-muted">
+			{ children... }
+		</p>
+	</a>
+}

@@ -1,18 +1,23 @@
-package handlers
+// Package devui is the component showcase at /dev/ui (development only).
+package devui
 
 import (
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
+
+	"finance/internal/modules/common/app"
 	"finance/internal/modules/common/ui"
-	"finance/internal/views/pages"
 )
 
-// DevUI is the component showcase; the route is registered only in development.
-func (h *Handlers) DevUI(w http.ResponseWriter, r *http.Request) {
-	h.render(w, r, http.StatusOK, pages.DevUI(demoCharts()))
+// Register adds GET /dev/ui; call it only in development.
+func Register(router chi.Router, deps app.Deps) {
+	router.Get("/dev/ui", func(w http.ResponseWriter, r *http.Request) {
+		deps.Render(w, r, http.StatusOK, ShowcasePage(demoCharts()))
+	})
 }
 
-// demoCharts: fixed test data for dev pages (values in UAH, display-only).
+// demoCharts: fixed sample data (values in UAH, display-only).
 func demoCharts() map[string]ui.ChartData {
 	months := []string{"Січ", "Лют", "Бер", "Кві", "Тра", "Чер"}
 	return map[string]ui.ChartData{

@@ -48,6 +48,19 @@ func NewPurchaseForm(today string, shared bool) PurchaseForm {
 	return PurchaseForm{Quantity: "1", PurchaseDate: today, Funding: string(FundingNewSavings), Shared: shared}
 }
 
+// PurchaseFormOf fills the form with a saved purchase, for editing.
+func PurchaseFormOf(purchase Purchase) PurchaseForm {
+	form := PurchaseForm{
+		ISIN: purchase.Bond.ISIN, Bank: purchase.Bank, Quantity: strconv.FormatInt(purchase.Quantity, 10),
+		PricePerBond: purchase.PricePerBond.InputValue(), PurchaseDate: purchase.PurchaseDate,
+		Funding: string(purchase.Funding), Shared: purchase.GroupID != 0, Note: purchase.Note,
+	}
+	if purchase.Fee != 0 {
+		form.Fee = purchase.Fee.InputValue()
+	}
+	return form
+}
+
 // ReadPurchaseForm takes the submitted values.
 func ReadPurchaseForm(r *http.Request) PurchaseForm {
 	value := func(name string) string { return strings.TrimSpace(r.PostFormValue(name)) }

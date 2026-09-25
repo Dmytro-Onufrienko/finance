@@ -4,13 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"finance/internal/core/security"
-	"finance/internal/bonds"
+	"finance/internal/modules/bonds"
+	"finance/internal/modules/common/access"
 )
 
 // login signs alice in and returns a cookie-carrying client (dev: non-Secure cookie).
@@ -66,22 +65,14 @@ func TestDashboardScopes(t *testing.T) {
 	var aliceID int64
 	srv.DB.QueryRow(`SELECT id FROM users WHERE username = 'alice'`).Scan(&aliceID)
 
-	f, _ := os.Open("../../bonds/testdata/nbu.json")
-	list, err := bonds.ParseNBU(f)
-	f.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := bonds.SyncBonds(ctx, srv.DB, list, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	lot := bonds.LotInput{ISIN: "UA4000190961", Quantity: 3, Price: 103000, PurchaseDate: "2025-03-10", Funding: bonds.FundingSavings}
+	syncFixtureBonds(t, srv)
+	lot := bonds.PurchaseInput{ISIN: "UA4000190961", Quantity: 3, PricePerBond: 103000, PurchaseDate: "2025-03-10", Funding: bonds.FundingNewSavings}
 	lot.Bank = "ПриватБанк" // alice, personal
-	if _, err := bonds.CreateLot(ctx, srv.DB, bonds.Viewer{UserID: aliceID, GroupID: 7}, lot); err != nil {
+	if _, err := bonds.NewRepository(srv.DB).CreatePurchase(ctx, access.Viewer{UserID: aliceID, GroupID: 7}, lot); err != nil {
 		t.Fatal(err)
 	}
 	lot.Bank, lot.Shared, lot.Quantity = "Sens Bank", true, 5 // bob, shared with the group
-	if _, err := bonds.CreateLot(ctx, srv.DB, bonds.Viewer{UserID: bobID, GroupID: 7}, lot); err != nil {
+	if _, err := bonds.NewRepository(srv.DB).CreatePurchase(ctx, access.Viewer{UserID: bobID, GroupID: 7}, lot); err != nil {
 		t.Fatal(err)
 	}
 

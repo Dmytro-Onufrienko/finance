@@ -164,8 +164,8 @@ func buildStatement(deposit Deposit) []StatementEntry {
 
 	var (
 		statement                 []StatementEntry
-		principal                 money.Kopecks // earning interest today
-		creditedTomorrow          money.Kopecks // today's top-ups and withdrawals
+		principal                 money.Kopecks  // earning interest today
+		creditedTomorrow          money.Kopecks  // today's top-ups and withdrawals
 		exactInterestSinceOpening = new(big.Rat) // in kopecks
 		postedInterest            money.Kopecks
 		netInterestNotYetPaid     money.Kopecks

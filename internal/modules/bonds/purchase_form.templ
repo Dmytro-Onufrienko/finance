@@ -38,25 +38,64 @@ templ purchaseFormModal(view PurchaseFormView) {
 	}
 }
 
-// PurchaseFormPage shows the form on its own page (no-JS fallback after a failed submit).
+// PurchaseFormPage: editing a purchase, or the no-JS fallback after a failed submit.
 templ PurchaseFormPage(view PurchaseFormView) {
-	@layout.App("Нова ОВДП", "bonds") {
-		@ui.PageHeader("Нова ОВДП", "", nil)
-		@ui.Card(ui.CardProps{Class: "max-w-xl"}) {
-			@PurchaseFormFields(view)
-		}
+	{{ title := purchaseFormTitle(view) }}
+	@layout.App(title, "bonds") {
+		<div class="mb-2">
+			<a href={ web.URL(ctx, "/bonds") } class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text">
+				@ui.Icon("arrow-left", "size-4")
+				ОВДП
+			</a>
+		</div>
+		@ui.PageHeader(title, "", nil)
+		<div class="max-w-xl space-y-4">
+			@ui.Card(ui.CardProps{}) {
+				@PurchaseFormFields(view)
+			}
+			if view.PurchaseID != 0 {
+				@deletePurchaseButton(view.PurchaseID)
+			}
+		</div>
 	}
 }
 
-// PurchaseFormFields is the form itself. htmx posts it and swaps it in place:
+func purchaseFormTitle(view PurchaseFormView) string {
+	if view.PurchaseID == 0 {
+		return "Нова ОВДП"
+	}
+	return "Редагувати ОВДП"
+}
+
+templ deletePurchaseButton(purchaseID int64) {
+	@ui.Modal(ui.ModalProps{
+		ID:          "delete-purchase",
+		Title:       "Видалити покупку?",
+		Description: "Покупку буде видалено назавжди.",
+		Trigger:     ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonGhost, IconLeft: "trash-2", Class: "text-danger"}, "Видалити покупку"),
+	}) {
+		<form method="post" action={ web.URL(ctx, purchasePath(purchaseID)+"/delete") } class="flex justify-end gap-2 pt-2">
+			@ui.ModalClose() {
+				@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+					Скасувати
+				}
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", Variant: ui.ButtonDanger}) {
+				Видалити
+			}
+		</form>
+	}
+}
+
+// PurchaseFormFields creates or edits a purchase (see PurchaseFormView.Action). htmx posts it and swaps it in place:
 // on validation errors the server returns it again (422) with the messages.
 templ PurchaseFormFields(view PurchaseFormView) {
 	{{ form, errors := view.Form, view.Errors }}
 	<form
 		id="purchase-form"
 		method="post"
-		action={ web.URL(ctx, "/bonds") }
-		hx-post={ web.URL(ctx, "/bonds") }
+		action={ web.URL(ctx, view.Action()) }
+		hx-post={ web.URL(ctx, view.Action()) }
 		hx-target="this"
 		hx-swap="outerHTML"
 		class="space-y-4"

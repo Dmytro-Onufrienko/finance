@@ -12,9 +12,9 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"finance/internal/core/security"
 	"finance/internal/core/config"
 	"finance/internal/core/database"
+	"finance/internal/core/security"
 )
 
 // newTestServer boots the full handler on a fresh DB with the given base path

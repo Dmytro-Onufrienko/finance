@@ -120,7 +120,7 @@ sudo chown 65532:65532 data/finance.db          # на Linux
 docker compose start finance
 ```
 
-Процедура покрита тестом `internal/backup` (`TestRestore`) і перевірена вручну на контейнері.
+Процедура покрита тестом `internal/core/backup` (`TestRestore`) і перевірена вручну на контейнері.
 
 ## Ресурси
 

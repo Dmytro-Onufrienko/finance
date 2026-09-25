@@ -1,0 +1,96 @@
+package deposits
+
+import (
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/money"
+	"finance/internal/modules/common/ui"
+)
+
+// statementLine is one table row; an interest entry becomes three rows
+// (interest, tax, levy) like in the bank's statement.
+type statementLine struct {
+	Description string
+	Amount      money.Kopecks // signed, as in the bank statement
+	ColorClass  string
+}
+
+func statementLines(entry StatementEntry) []statementLine {
+	switch entry.Kind {
+	case EntryTopUp:
+		description := "Поповнення депозиту"
+		switch {
+		case entry.IsOpening:
+			description = "Відкриття депозиту"
+		case entry.IsAutoTopUp:
+			description = "Автопоповнення"
+		}
+		return []statementLine{{description, entry.Amount, ""}}
+	case EntryWithdrawal:
+		return []statementLine{{"Зняття", -entry.Amount, ""}}
+	case EntryInterest:
+		return []statementLine{
+			{"Нарахування процентів за " + dates.Format(entry.PeriodFrom) + " – " + dates.Format(entry.PeriodTo), entry.Interest.Gross, "text-success"},
+			{"Утримання податку (ПДФО)", -entry.Interest.IncomeTax, "text-danger"},
+			{"Утримання військового збору", -entry.Interest.MilitaryLevy, "text-danger"},
+		}
+	case EntryPayout:
+		return []statementLine{{"Виплата процентів на картку", -entry.Amount, ""}}
+	case EntryCapitalization:
+		return []statementLine{{"Капіталізація процентів", 0, "text-info"}}
+	case EntryReturn:
+		return []statementLine{{"Повернення депозиту", -entry.Amount, ""}}
+	case EntryEarlyClosing:
+		return []statementLine{{"Дострокове закриття (отримано)", -entry.Amount, "text-warning"}}
+	}
+	return nil
+}
+
+// StatementTable shows statement entries bank-style; stored top-ups and
+// withdrawals (not the opening, not automatic ones) can be deleted.
+templ StatementTable(page DepositPage, entries []StatementEntry) {
+	@ui.Table() {
+		@ui.THead() {
+			@ui.TR() {
+				@ui.TH(false) {
+					Дата
+				}
+				@ui.TH(false) {
+					Операція
+				}
+				@ui.TH(true) {
+					Сума
+				}
+				@ui.TH(true) {
+					Підсумкова сума
+				}
+				<th class="w-10"><span class="sr-only">Дії</span></th>
+			}
+		}
+		@ui.TBody() {
+			for _, entry := range entries {
+				{{ lines := statementLines(entry) }}
+				for i, line := range lines {
+					<tr class="border-b last:border-0">
+						<td class="px-4 py-2 whitespace-nowrap tabular-nums text-text-muted">{ dates.Format(entry.Date) }</td>
+						<td class="px-4 py-2">{ line.Description }</td>
+						<td class={ "px-4 py-2 text-right tabular-nums whitespace-nowrap", line.ColorClass }>
+							if line.Amount != 0 {
+								{ line.Amount.FormatSignedExact() }
+							}
+						</td>
+						<td class="px-4 py-2 text-right tabular-nums whitespace-nowrap text-text-muted">
+							if i == len(lines)-1 {
+								{ entry.BalanceAfter.FormatExact() }
+							}
+						</td>
+						<td class="pr-2 py-1 text-right">
+							if entry.OperationID != 0 && !entry.IsOpening {
+								@deleteOperationButton(page, entry.OperationID)
+							}
+						</td>
+					</tr>
+				}
+			}
+		}
+	}
+}

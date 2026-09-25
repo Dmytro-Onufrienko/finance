@@ -1,0 +1,90 @@
+package deposits
+
+import (
+	"strconv"
+
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/web"
+)
+
+// OperationsPanel lists the stored top-ups and withdrawals and adds new ones.
+templ OperationsPanel(page DepositPage) {
+	@ui.Card(ui.CardProps{Title: "Поповнення"}) {
+		<div class="space-y-5">
+			@operationsList(page)
+			@operationForm(page)
+		</div>
+	}
+}
+
+templ operationsList(page DepositPage) {
+	if len(page.Deposit.Operations) == 0 {
+		<p class="text-sm text-text-muted">Операцій немає.</p>
+	} else {
+		<ul class="divide-y text-sm">
+			for i, operation := range page.Deposit.Operations {
+				<li class="flex items-center justify-between gap-2 py-1.5">
+					<span class="tabular-nums text-text-muted">{ dates.Format(operation.Date) }</span>
+					<span class="flex-1 text-right tabular-nums">
+						{ operation.Amount.FormatSignedExact() }
+						if i == 0 {
+							<span class="text-xs text-text-muted">відкриття</span>
+						}
+					</span>
+					if i > 0 {
+						@deleteOperationButton(page, operation.ID)
+					} else {
+						<span class="size-7"></span>
+					}
+				</li>
+			}
+		</ul>
+		<p class="mt-1 text-xs text-text-muted">Відкриття змінюється в «Редагувати».</p>
+	}
+}
+
+// deleteOperationButton removes one stored operation; the statement filter
+// survives the round trip.
+templ deleteOperationButton(page DepositPage, operationID int64) {
+	<form method="post" action={ web.URL(ctx, depositPath(page.Deposit.ID)+"/ops/"+strconv.FormatInt(operationID, 10)+"/delete") } class="inline">
+		if page.Filter != FilterAll {
+			<input type="hidden" name="show" value={ string(page.Filter) }/>
+		}
+		<button type="submit" class="grid place-items-center size-7 rounded-lg text-text-muted hover:bg-surface-2 hover:text-danger cursor-pointer" aria-label="Видалити операцію" title="Видалити">
+			@ui.Icon("x", "size-4")
+		</button>
+	</form>
+}
+
+templ operationForm(page DepositPage) {
+	<form method="post" action={ web.URL(ctx, depositPath(page.Deposit.ID)+"/ops") } class="space-y-3 border-t pt-4" novalidate>
+		@ui.RadioCards("kind", page.OperationForm.Kind, []ui.RadioOption{
+			{Value: string(OperationTopUp), Label: "Поповнення"},
+			{Value: string(OperationWithdrawal), Label: "Зняття"},
+		})
+		@ui.FormField(ui.FormFieldProps{For: "operation-date", Label: "Дата", Hint: "сьогодні або коли поповнювали насправді", Error: page.Errors[fieldOperationDate]}) {
+			@ui.Input(ui.InputProps{ID: "operation-date", Name: "date", Type: "date", Value: page.OperationForm.Date, HasError: page.Errors.Has(fieldOperationDate), Attrs: templ.Attributes{"max": page.Today}})
+		}
+		@ui.FormField(ui.FormFieldProps{For: "operation-amount", Label: "Сума, ₴", Error: page.Errors[fieldOperationAmount]}) {
+			@ui.Input(ui.InputProps{ID: "operation-amount", Name: "amount", Value: page.OperationForm.Amount, Placeholder: "1000", HasError: page.Errors.Has(fieldOperationAmount), Attrs: templ.Attributes{"inputmode": "decimal"}})
+		}
+		@ui.Button(ui.ButtonProps{Type: "submit", FullWidth: true, IconLeft: "plus"}) {
+			Додати
+		}
+	</form>
+}
+
+templ earlyClosingForm(page DepositPage) {
+	<form method="post" action={ web.URL(ctx, depositPath(page.Deposit.ID)+"/close") } class="space-y-3" novalidate>
+		@ui.FormField(ui.FormFieldProps{For: "closing-date", Label: "Дата закриття", Error: page.Errors[fieldClosingDate]}) {
+			@ui.Input(ui.InputProps{ID: "closing-date", Name: "date", Type: "date", Value: page.EarlyClosingForm.Date, HasError: page.Errors.Has(fieldClosingDate)})
+		}
+		@ui.FormField(ui.FormFieldProps{For: "closing-amount", Label: "Отримано всього, ₴", Hint: "тіло + проценти, які виплатив банк при закритті", Error: page.Errors[fieldClosingAmount]}) {
+			@ui.Input(ui.InputProps{ID: "closing-amount", Name: "amount", Value: page.EarlyClosingForm.Amount, HasError: page.Errors.Has(fieldClosingAmount), Attrs: templ.Attributes{"inputmode": "decimal"}})
+		}
+		@ui.Button(ui.ButtonProps{Type: "submit", FullWidth: true, Variant: ui.ButtonSecondary}) {
+			Закрити депозит
+		}
+	</form>
+}
