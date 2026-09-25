@@ -5,9 +5,9 @@ import (
 
 	"finance/internal/bonds"
 	"finance/internal/deposits"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 type OverviewData struct {
@@ -42,17 +42,17 @@ func (d OverviewData) subtitle() string {
 }
 
 templ Overview(d OverviewData) {
-	@layouts.App("Огляд", "overview") {
+	@layout.App("Огляд", "overview") {
 		@ui.PageHeader("Огляд", d.subtitle(), nil)
 		<div class="space-y-8">
 			@ui.Grid(4) {
-				@ui.StatCard(ui.StatCardProps{Title: "Капітал у роботі", Value: views.MoneyRound(d.working()), Caption: "ОВДП + депозити", Icon: "wallet"})
-				@ui.StatCard(ui.StatCardProps{Title: "Отримано доходу", Value: views.MoneyRound(d.received()), Tone: ui.ToneSuccess, Caption: "купони + чисті проценти", Icon: "banknote"})
-				@ui.StatCard(ui.StatCardProps{Title: "Очікується доходу", Value: views.MoneyRound(d.ahead()), Tone: ui.ToneAccent, Caption: "до кінця строків активних", Icon: "calendar-clock"})
-				@ui.StatCard(ui.StatCardProps{Title: "Податки сплачено", Value: views.MoneyRound(d.Deposits.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "ПДФО + військовий збір з депозитів", Icon: "landmark"})
+				@ui.StatCard(ui.StatCardProps{Title: "Капітал у роботі", Value: web.MoneyRound(d.working()), Caption: "ОВДП + депозити", Icon: "wallet"})
+				@ui.StatCard(ui.StatCardProps{Title: "Отримано доходу", Value: web.MoneyRound(d.received()), Tone: ui.ToneSuccess, Caption: "купони + чисті проценти", Icon: "banknote"})
+				@ui.StatCard(ui.StatCardProps{Title: "Очікується доходу", Value: web.MoneyRound(d.ahead()), Tone: ui.ToneAccent, Caption: "до кінця строків активних", Icon: "calendar-clock"})
+				@ui.StatCard(ui.StatCardProps{Title: "Податки сплачено", Value: web.MoneyRound(d.Deposits.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "ПДФО + військовий збір з депозитів", Icon: "landmark"})
 			}
 			@ui.Grid(2) {
-				<a href={ views.URL(ctx, "/bonds") } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-3 hover:border-primary/40 transition-colors">
+				<a href={ web.URL(ctx, "/bonds") } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-3 hover:border-primary/40 transition-colors">
 					<div class="flex items-center justify-between">
 						<h2 class="flex items-center gap-2 font-semibold">
 							@ui.Icon("landmark", "size-4 text-primary")
@@ -60,16 +60,16 @@ templ Overview(d OverviewData) {
 						</h2>
 						@ui.Icon("chevron-right", "size-4 text-text-muted")
 					</div>
-					<div class="text-2xl font-bold tabular-nums">{ views.MoneyRound(d.Bonds.Portfolio.Invested) }</div>
+					<div class="text-2xl font-bold tabular-nums">{ web.MoneyRound(d.Bonds.Portfolio.Invested) }</div>
 					<p class="text-sm text-text-muted">
 						{ strconv.Itoa(d.Bonds.Portfolio.Lots) } активних
 						if d.Bonds.Portfolio.YieldOK {
-							· дохідність { views.Percent(d.Bonds.Portfolio.Yield) }
+							· дохідність { web.Percent(d.Bonds.Portfolio.Yield) }
 						}
 						· без податку
 					</p>
 				</a>
-				<a href={ views.URL(ctx, "/deposits") } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-3 hover:border-primary/40 transition-colors">
+				<a href={ web.URL(ctx, "/deposits") } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-3 hover:border-primary/40 transition-colors">
 					<div class="flex items-center justify-between">
 						<h2 class="flex items-center gap-2 font-semibold">
 							@ui.Icon("piggy-bank", "size-4 text-info")
@@ -77,11 +77,11 @@ templ Overview(d OverviewData) {
 						</h2>
 						@ui.Icon("chevron-right", "size-4 text-text-muted")
 					</div>
-					<div class="text-2xl font-bold tabular-nums">{ views.MoneyRound(d.Deposits.Principal) }</div>
+					<div class="text-2xl font-bold tabular-nums">{ web.MoneyRound(d.Deposits.Principal) }</div>
 					<p class="text-sm text-text-muted">
 						{ strconv.Itoa(d.Deposits.Count) } активних
 						if d.Deposits.Next != nil {
-							· наступна виплата { views.Date(d.Deposits.Next.Date) } → { views.Money(d.Deposits.Next.Amount) }
+							· наступна виплата { web.Date(d.Deposits.Next.Date) } → { web.Money(d.Deposits.Next.Amount) }
 						}
 					</p>
 				</a>

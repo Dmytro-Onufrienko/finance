@@ -1,0 +1,101 @@
+package ui
+
+import (
+	"finance/internal/modules/common/ui/templui/dialog"
+	"finance/internal/modules/common/ui/templui/dropdown"
+	"finance/internal/modules/common/ui/templui/utils"
+)
+
+type ModalProps struct {
+	ID          string
+	Title       string
+	Description string
+	Trigger     templ.Component // optional; or open from anywhere with ModalTrigger
+	Footer      templ.Component
+}
+
+templ Modal(p ModalProps) {
+	@dialog.Dialog(dialog.Props{ID: p.ID}) {
+		if p.Trigger != nil {
+			@dialog.Trigger() {
+				@p.Trigger
+			}
+		}
+		@dialog.Content(dialog.ContentProps{Class: "rounded-2xl bg-surface border max-h-[90dvh] overflow-y-auto"}) {
+			@dialog.Header() {
+				@dialog.Title() {
+					{ p.Title }
+				}
+				if p.Description != "" {
+					@dialog.Description(dialog.DescriptionProps{Class: "text-text-muted"}) {
+						{ p.Description }
+					}
+				}
+			}
+			{ children... }
+			if p.Footer != nil {
+				@dialog.Footer() {
+					@p.Footer
+				}
+			}
+		}
+	}
+}
+
+// ModalTrigger opens the modal with the given ID when children are clicked.
+templ ModalTrigger(modalID string) {
+	@dialog.Trigger(dialog.TriggerProps{For: modalID}) {
+		{ children... }
+	}
+}
+
+// ModalClose closes the enclosing modal when children are clicked.
+templ ModalClose() {
+	@dialog.Close() {
+		{ children... }
+	}
+}
+
+type DropdownProps struct {
+	Trigger templ.Component
+	Class   string
+}
+
+templ Dropdown(p DropdownProps) {
+	@dropdown.Dropdown() {
+		@dropdown.Trigger() {
+			@p.Trigger
+		}
+		@dropdown.Content(dropdown.ContentProps{Placement: dropdown.PlacementBottomEnd, Class: utils.TwMerge("min-w-48 rounded-xl bg-surface-2 border p-1", p.Class)}) {
+			{ children... }
+		}
+	}
+}
+
+type DropdownItemProps struct {
+	Href   string // link item; otherwise a <button>
+	Icon   string
+	Danger bool
+	Attrs  templ.Attributes // e.g. {"type": "submit", "form": "logout-form"}
+}
+
+templ DropdownItem(p DropdownItemProps) {
+	@dropdown.Item(dropdown.ItemProps{Href: p.Href, Attributes: p.Attrs, Class: utils.If(p.Danger, "text-danger")}) {
+		<span class="flex items-center gap-2">
+			if p.Icon != "" {
+				@Icon(p.Icon, "size-4")
+			}
+			{ children... }
+		</span>
+	}
+}
+
+templ DropdownLabel() {
+	@dropdown.Label(dropdown.LabelProps{Class: "text-text-muted font-normal"}) {
+		{ children... }
+	}
+}
+
+templ DropdownSeparator() {
+	@dropdown.Separator()
+}

@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"finance/internal/auth"
-	"finance/internal/views"
+	"finance/internal/core/security"
+	"finance/internal/modules/common/web"
 )
 
 const scopeCookie = "finance_scope"
@@ -15,22 +15,22 @@ const scopeCookie = "finance_scope"
 // Shared needs a group; the default is shared when the user has one.
 func (h *Handlers) WithScope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u := auth.UserFrom(r.Context())
-		scope := views.ScopePersonal
+		u := security.UserFrom(r.Context())
+		scope := web.ScopePersonal
 		if u != nil && u.GroupID != 0 {
-			scope = views.ScopeShared
-			if c, err := r.Cookie(scopeCookie); err == nil && c.Value == views.ScopePersonal {
-				scope = views.ScopePersonal
+			scope = web.ScopeShared
+			if c, err := r.Cookie(scopeCookie); err == nil && c.Value == web.ScopePersonal {
+				scope = web.ScopePersonal
 			}
 		}
-		next.ServeHTTP(w, r.WithContext(views.WithScope(r.Context(), scope)))
+		next.ServeHTTP(w, r.WithContext(web.WithScope(r.Context(), scope)))
 	})
 }
 
 // SetScope stores the chosen view and goes back to the page it was switched on.
 func (h *Handlers) SetScope(w http.ResponseWriter, r *http.Request) {
 	scope := r.PostFormValue("scope")
-	if scope != views.ScopePersonal && scope != views.ScopeShared {
+	if scope != web.ScopePersonal && scope != web.ScopeShared {
 		http.Error(w, "bad scope", http.StatusBadRequest)
 		return
 	}
@@ -44,7 +44,7 @@ func (h *Handlers) SetScope(w http.ResponseWriter, r *http.Request) {
 // backTo returns the Referer's path if it is one of our pages, else home.
 // Only the path is used, so it can never redirect to another host.
 func backTo(r *http.Request) string {
-	home := views.URL(r.Context(), "/")
+	home := web.URL(r.Context(), "/")
 	u, err := url.Parse(r.Referer())
 	if err != nil || u.Host != r.Host || !strings.HasPrefix(u.Path, strings.TrimSuffix(home, "/")+"/") {
 		return home

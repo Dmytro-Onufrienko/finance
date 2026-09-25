@@ -1,0 +1,41 @@
+package layout
+
+import (
+	"finance/internal/core/security"
+	"finance/internal/modules/common/access"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/web"
+)
+
+// navigation lists the tabs; a new module adds its tab here.
+var navigation = []ui.NavItem{
+	{Key: "overview", Label: "Огляд", Path: "/", Icon: "layout-dashboard"},
+	{Key: "bonds", Label: "ОВДП", Path: "/bonds", Icon: "landmark"},
+	{Key: "deposits", Label: "Депозити", Path: "/deposits", Icon: "piggy-bank"},
+	{Key: "archive", Label: "Архів", Icon: "archive", Soon: true},
+	{Key: "analytics", Label: "Аналітика", Icon: "chart-pie", Soon: true},
+}
+
+// App is the signed-in layout: header with navigation, the portfolio
+// view switch (Мій / group) and the user menu.
+templ App(title, active string) {
+	{{ user := security.UserFrom(ctx) }}
+	if user == nil {
+		{{ user = &security.User{Username: "гість"} }}
+	}
+	@Base(title) {
+		@ui.AppShell(ui.AppShellProps{Brand: "Мій Портфель", Username: user.Username, Nav: navigation, Active: active, Switch: scopeSwitch(user)}) {
+			{ children... }
+		}
+	}
+}
+
+// scopeSwitch chooses between the user's personal assets and the group's shared ones.
+templ scopeSwitch(user *security.User) {
+	if user.GroupID != 0 {
+		@ui.Segmented(web.URL(ctx, "/scope"), "scope", string(access.ScopeFrom(ctx)), []ui.SegmentedOption{
+			{Value: string(access.ScopePersonal), Label: "Мій", Icon: "user"},
+			{Value: string(access.ScopeShared), Label: user.GroupName, Icon: "users"},
+		})
+	}
+}

@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"finance/internal/auth"
-	"finance/internal/config"
-	"finance/internal/db"
+	"finance/internal/core/security"
+	"finance/internal/core/config"
+	"finance/internal/core/database"
 
 	"golang.org/x/term"
 )
@@ -42,37 +42,37 @@ func createUser(cfg *config.Config, args []string) error {
 	}
 
 	ctx := context.Background()
-	database, err := db.Open(cfg.DBPath)
+	sqlDB, err := database.Open(cfg.DBPath)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = database.Close() }()
-	if err := db.Migrate(ctx, database); err != nil {
+	defer func() { _ = sqlDB.Close() }()
+	if err := database.Migrate(ctx, sqlDB); err != nil {
 		return err
 	}
 	start := time.Now()
-	id, err := auth.CreateUser(ctx, database, *username, pw, auth.DefaultParams)
+	id, err := security.CreateUser(ctx, sqlDB, *username, pw, security.DefaultParams)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Користувача %q створено (id=%d). argon2id %+v: %v\n", *username, id, auth.DefaultParams, time.Since(start).Round(time.Millisecond))
+	fmt.Printf("Користувача %q створено (id=%d). argon2id %+v: %v\n", *username, id, security.DefaultParams, time.Since(start).Round(time.Millisecond))
 	if *group == "" {
 		return nil
 	}
-	return joinGroup(ctx, database, id, *group)
+	return joinGroup(ctx, sqlDB, id, *group)
 }
 
 // joinGroup puts the user into the named group, creating it if needed.
-func joinGroup(ctx context.Context, database *sql.DB, userID int64, name string) error {
+func joinGroup(ctx context.Context, sqlDB *sql.DB, userID int64, name string) error {
 	var gid int64
-	err := database.QueryRowContext(ctx, `SELECT id FROM groups WHERE name = ?`, name).Scan(&gid)
+	err := sqlDB.QueryRowContext(ctx, `SELECT id FROM groups WHERE name = ?`, name).Scan(&gid)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = database.QueryRowContext(ctx, `INSERT INTO groups(name) VALUES (?) RETURNING id`, name).Scan(&gid)
+		err = sqlDB.QueryRowContext(ctx, `INSERT INTO groups(name) VALUES (?) RETURNING id`, name).Scan(&gid)
 	}
 	if err != nil {
 		return err
 	}
-	if _, err := database.ExecContext(ctx, `UPDATE users SET group_id = ? WHERE id = ?`, gid, userID); err != nil {
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE users SET group_id = ? WHERE id = ?`, gid, userID); err != nil {
 		return err
 	}
 	fmt.Printf("Додано до групи %q.\n", name)

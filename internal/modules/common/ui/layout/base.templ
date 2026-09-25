@@ -1,0 +1,35 @@
+package layout
+
+import (
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+)
+
+// htmx hardening: no eval (hx-on/js:), no inline indicator <style>, same-origin only.
+// 422 (validation errors) is swapped like a success so forms re-render in place.
+// attributesToSettle without "style": settling copies style attributes set by
+// templUI scripts via setAttribute, which CSP style-src 'self' blocks.
+const htmxConfig = `{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"historyCacheSize":0,` +
+	`"attributesToSettle":["class","width","height"],` +
+	`"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}`
+
+templ Base(title string) {
+	<!DOCTYPE html>
+	<html lang="uk" class="dark">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="dark"/>
+			<meta name="htmx-config" content={ htmxConfig }/>
+			<title>{ title } · Мій Портфель</title>
+			<link rel="icon" type="image/svg+xml" href={ web.Asset(ctx, "favicon.svg") }/>
+			<link rel="stylesheet" href={ web.Asset(ctx, "css/app.css") }/>
+			<script defer src={ web.Asset(ctx, "htmx.min.js") }></script>
+			<script type="module" src={ web.Asset(ctx, "js/app.js") }></script>
+			@ui.Scripts()
+		</head>
+		<body class="min-h-dvh">
+			{ children... }
+		</body>
+	</html>
+}

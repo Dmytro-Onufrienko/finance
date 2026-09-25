@@ -11,28 +11,28 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"finance/internal/auth"
+	"finance/internal/core/security"
 	"finance/internal/deposits"
-	"finance/internal/views"
+	"finance/internal/modules/common/web"
 	"finance/internal/views/pages"
 )
 
 func depViewer(r *http.Request) deposits.Viewer {
-	u := auth.UserFrom(r.Context())
+	u := security.UserFrom(r.Context())
 	return deposits.Viewer{UserID: u.ID, GroupID: u.GroupID}
 }
 
 // Deposits is the deposits tab.
 func (h *Handlers) Deposits(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	shared := views.ScopeFrom(ctx) == views.ScopeShared
+	shared := web.ScopeFrom(ctx) == web.ScopeShared
 	list, err := deposits.List(ctx, h.DB, depViewer(r), shared)
 	if err != nil {
 		h.serverError(w, r, err)
 		return
 	}
 	today := h.today()
-	d := pages.DepositsData{Shared: shared, GroupName: auth.UserFrom(ctx).GroupName, Today: today, Form: h.emptyDepositForm(r)}
+	d := pages.DepositsData{Shared: shared, GroupName: security.UserFrom(ctx).GroupName, Today: today, Form: h.emptyDepositForm(r)}
 	for _, dep := range list {
 		s := deposits.Summarize(dep, today)
 		d.ToDate.Plus(s.ToDate)
@@ -48,12 +48,12 @@ func (h *Handlers) Deposits(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) emptyDepositForm(r *http.Request) pages.DepositFormData {
-	u := auth.UserFrom(r.Context())
+	u := security.UserFrom(r.Context())
 	today := h.today()
 	return pages.DepositFormData{GroupName: u.GroupName, Action: "/deposits", V: pages.DepositFormValues{
 		OpenDate: today, EndDate: time.Now().In(h.Cfg.Location).AddDate(1, 0, 0).Format(time.DateOnly),
 		Mode: string(deposits.ModePayout), AutoDay: "1", Tax: "18", Levy: "5",
-		Shared: u.GroupID != 0 && views.ScopeFrom(r.Context()) == views.ScopeShared,
+		Shared: u.GroupID != 0 && web.ScopeFrom(r.Context()) == web.ScopeShared,
 	}}
 }
 
@@ -69,15 +69,15 @@ func depositFormValues(r *http.Request) pages.DepositFormValues {
 // formValuesOf fills the edit form from a stored deposit.
 func formValuesOf(d deposits.Deposit) pages.DepositFormValues {
 	v := pages.DepositFormValues{
-		Bank: d.Bank, Name: d.Name, Rate: views.MoneyInput(d.RateBP), OpenDate: d.OpenDate, EndDate: d.EndDate,
+		Bank: d.Bank, Name: d.Name, Rate: web.MoneyInput(d.RateBP), OpenDate: d.OpenDate, EndDate: d.EndDate,
 		Mode: string(d.Mode), Auto: d.AutoAmount > 0, AutoDay: "1",
-		Tax: views.MoneyInput(d.TaxBP), Levy: views.MoneyInput(d.LevyBP), Shared: d.GroupID != 0, Note: d.Note,
+		Tax: web.MoneyInput(d.TaxBP), Levy: web.MoneyInput(d.LevyBP), Shared: d.GroupID != 0, Note: d.Note,
 	}
 	if len(d.Ops) > 0 {
-		v.Amount = views.MoneyInput(d.Ops[0].Amount)
+		v.Amount = web.MoneyInput(d.Ops[0].Amount)
 	}
 	if d.AutoAmount > 0 {
-		v.AutoAmount, v.AutoDay = views.MoneyInput(d.AutoAmount), strconv.Itoa(d.AutoDay)
+		v.AutoAmount, v.AutoDay = web.MoneyInput(d.AutoAmount), strconv.Itoa(d.AutoDay)
 	}
 	return v
 }
@@ -95,12 +95,12 @@ func (h *Handlers) CreateDeposit(w http.ResponseWriter, r *http.Request) {
 			h.serverError(w, r, err)
 			return
 		default:
-			h.Log.Info("deposit created", "user_id", auth.UserFrom(ctx).ID, "id", id)
+			h.Log.Info("deposit created", "user_id", security.UserFrom(ctx).ID, "id", id)
 			h.redirect(w, r, "/deposits/"+strconv.FormatInt(id, 10))
 			return
 		}
 	}
-	d := pages.DepositFormData{V: v, Errors: errs, GroupName: auth.UserFrom(ctx).GroupName, Action: "/deposits"}
+	d := pages.DepositFormData{V: v, Errors: errs, GroupName: security.UserFrom(ctx).GroupName, Action: "/deposits"}
 	if r.Header.Get("HX-Request") == "true" {
 		h.render(w, r, http.StatusUnprocessableEntity, pages.DepositForm(d))
 		return
@@ -112,7 +112,7 @@ func validDate(s string) bool { _, err := time.Parse(time.DateOnly, s); return e
 
 // percentBP parses "16", "16,5" → basis points (1600, 1650), within [0, 100%].
 func percentBP(s string) (int64, bool) {
-	bp, err := views.ParseMoney(s) // hundredths of a percent = basis points
+	bp, err := web.ParseMoney(s) // hundredths of a percent = basis points
 	return bp, err == nil && bp <= 10000
 }
 
@@ -130,7 +130,7 @@ func validateDeposit(v pages.DepositFormValues) (deposits.Input, map[string]stri
 	} else {
 		in.RateBP = bp
 	}
-	if a, err := views.ParseMoney(v.Amount); err != nil || a == 0 {
+	if a, err := web.ParseMoney(v.Amount); err != nil || a == 0 {
 		errs["amount"] = "Вкажіть суму"
 	} else {
 		in.Amount = a
@@ -150,7 +150,7 @@ func validateDeposit(v pages.DepositFormValues) (deposits.Input, map[string]stri
 		errs["mode"] = "Оберіть, як виплачуються проценти"
 	}
 	if v.Auto {
-		if a, err := views.ParseMoney(v.AutoAmount); err != nil || a == 0 {
+		if a, err := web.ParseMoney(v.AutoAmount); err != nil || a == 0 {
 			errs["auto_amount"] = "Вкажіть суму автопоповнення"
 		} else {
 			in.AutoAmount = a
@@ -203,7 +203,7 @@ func (h *Handlers) depositPage(r *http.Request, d deposits.Deposit) pages.Deposi
 	return pages.DepositPageData{
 		D: d, S: deposits.Summarize(d, today), Today: today,
 		Op: pages.OpFormValues{Date: today, Kind: "topup"}, Close: pages.OpFormValues{Date: today},
-		Edit: pages.DepositFormData{V: formValuesOf(d), GroupName: auth.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)},
+		Edit: pages.DepositFormData{V: formValuesOf(d), GroupName: security.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)},
 	}
 }
 
@@ -255,7 +255,7 @@ func (h *Handlers) UpdateDeposit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	f := pages.DepositFormData{V: v, Errors: errs, GroupName: auth.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)}
+	f := pages.DepositFormData{V: v, Errors: errs, GroupName: security.UserFrom(r.Context()).GroupName, Action: depositPath(d.ID)}
 	if r.Header.Get("HX-Request") == "true" {
 		h.render(w, r, http.StatusUnprocessableEntity, pages.DepositForm(f))
 		return
@@ -296,7 +296,7 @@ func (h *Handlers) AddDepositOp(w http.ResponseWriter, r *http.Request) {
 	}
 	v := pages.OpFormValues{Date: r.PostFormValue("date"), Amount: strings.TrimSpace(r.PostFormValue("amount")), Kind: r.PostFormValue("kind")}
 	errs := map[string]string{}
-	amount, err := views.ParseMoney(v.Amount)
+	amount, err := web.ParseMoney(v.Amount)
 	if err != nil || amount == 0 {
 		errs["op_amount"] = "Вкажіть суму"
 	}
@@ -306,9 +306,9 @@ func (h *Handlers) AddDepositOp(w http.ResponseWriter, r *http.Request) {
 	case v.Date > h.today():
 		errs["op_date"] = "Дата не може бути в майбутньому"
 	case v.Date < d.OpenDate:
-		errs["op_date"] = "Раніше дати відкриття (" + views.Date(d.OpenDate) + "). Якщо депозит відкрили раніше — виправте дату в «Редагувати»"
+		errs["op_date"] = "Раніше дати відкриття (" + web.Date(d.OpenDate) + "). Якщо депозит відкрили раніше — виправте дату в «Редагувати»"
 	case v.Date > d.EndDate:
-		errs["op_date"] = "Після закінчення строку депозиту (" + views.Date(d.EndDate) + ")"
+		errs["op_date"] = "Після закінчення строку депозиту (" + web.Date(d.EndDate) + ")"
 	}
 	if v.Kind == "withdraw" {
 		amount = -amount
@@ -332,7 +332,7 @@ func (h *Handlers) CloseDeposit(w http.ResponseWriter, r *http.Request) {
 	}
 	v := pages.OpFormValues{Date: r.PostFormValue("date"), Amount: strings.TrimSpace(r.PostFormValue("amount"))}
 	errs := map[string]string{}
-	amount, err := views.ParseMoney(v.Amount)
+	amount, err := web.ParseMoney(v.Amount)
 	if err != nil {
 		errs["close_amount"] = "Вкажіть отриману суму"
 	}
@@ -362,13 +362,13 @@ func (h *Handlers) DeleteDeposit(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, err)
 		return
 	}
-	h.Log.Info("deposit deleted", "user_id", auth.UserFrom(r.Context()).ID, "id", d.ID)
+	h.Log.Info("deposit deleted", "user_id", security.UserFrom(r.Context()).ID, "id", d.ID)
 	h.redirect(w, r, "/deposits")
 }
 
 // redirect after a successful POST: HX-Redirect for htmx, 303 otherwise.
 func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, path string) {
-	to := views.URL(r.Context(), path)
+	to := web.URL(r.Context(), path)
 	if r.Header.Get("HX-Request") == "true" {
 		w.Header().Set("HX-Redirect", to)
 		w.WriteHeader(http.StatusNoContent)

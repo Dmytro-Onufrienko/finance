@@ -4,9 +4,9 @@ import (
 	"strconv"
 
 	"finance/internal/bonds"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 type LotRow struct {
@@ -39,11 +39,11 @@ func profitPct(p bonds.Portfolio) string {
 	if p.Invested == 0 {
 		return ""
 	}
-	return views.Percent(float64(p.Profit) / float64(p.Invested))
+	return web.Percent(float64(p.Profit) / float64(p.Invested))
 }
 
 templ Bonds(d BondsData) {
-	@layouts.App("ОВДП", "bonds") {
+	@layout.App("ОВДП", "bonds") {
 		@ui.PageHeader("Портфель ОВДП", d.subtitle(), addButton())
 		@addLotModal(d.Form)
 		if len(d.Active) == 0 && d.Archived == 0 {
@@ -70,19 +70,19 @@ templ Bonds(d BondsData) {
 templ summary(d BondsData) {
 	<section class="space-y-4" aria-label="Зведення">
 		@ui.Grid(4) {
-			@ui.StatCard(ui.StatCardProps{Title: "Очікується до виплати", Value: views.MoneyRound(d.Now.Remaining), Caption: "тіло + майбутні купони", Icon: "calendar-clock"})
-			@ui.StatCard(ui.StatCardProps{Title: "Вкладено", Value: views.MoneyRound(d.Now.Invested), Caption: "в активні ОВДП", Icon: "wallet"})
-			@ui.StatCard(ui.StatCardProps{Title: "Очікуваний прибуток", Value: views.Signed(d.Now.Profit), Tone: ui.ToneAccent, Trend: profitPct(d.Now), TrendUp: d.Now.Profit >= 0, Caption: "за весь строк", Icon: "trending-up"})
+			@ui.StatCard(ui.StatCardProps{Title: "Очікується до виплати", Value: web.MoneyRound(d.Now.Remaining), Caption: "тіло + майбутні купони", Icon: "calendar-clock"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вкладено", Value: web.MoneyRound(d.Now.Invested), Caption: "в активні ОВДП", Icon: "wallet"})
+			@ui.StatCard(ui.StatCardProps{Title: "Очікуваний прибуток", Value: web.Signed(d.Now.Profit), Tone: ui.ToneAccent, Trend: profitPct(d.Now), TrendUp: d.Now.Profit >= 0, Caption: "за весь строк", Icon: "trending-up"})
 			if d.Now.YieldOK {
-				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: views.Percent(d.Now.Yield), Tone: ui.ToneViolet, Caption: "річних, з урахуванням ціни купівлі", Icon: "percent"})
+				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: web.Percent(d.Now.Yield), Tone: ui.ToneViolet, Caption: "річних, з урахуванням ціни купівлі", Icon: "percent"})
 			} else {
 				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: "—", Caption: "немає активних ОВДП", Icon: "percent"})
 			}
 		}
 		@ui.Grid(3) {
-			@ui.StatCard(ui.StatCardProps{Title: "Отримано виплат", Value: views.MoneyRound(d.All.Received), Tone: ui.ToneSuccess, Caption: "купони й погашення на картку", Icon: "banknote"})
-			@ui.StatCard(ui.StatCardProps{Title: "Реінвестовано", Value: views.MoneyRound(d.All.Reinvested), Tone: ui.ToneInfo, Caption: "куплено ОВДП з отриманих виплат", Icon: "refresh-cw"})
-			@ui.StatCard(ui.StatCardProps{Title: "Вільний залишок", Value: views.MoneyRound(d.All.Free), Caption: "отримано, але ще не вкладено", Icon: "piggy-bank"})
+			@ui.StatCard(ui.StatCardProps{Title: "Отримано виплат", Value: web.MoneyRound(d.All.Received), Tone: ui.ToneSuccess, Caption: "купони й погашення на картку", Icon: "banknote"})
+			@ui.StatCard(ui.StatCardProps{Title: "Реінвестовано", Value: web.MoneyRound(d.All.Reinvested), Tone: ui.ToneInfo, Caption: "куплено ОВДП з отриманих виплат", Icon: "refresh-cw"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вільний залишок", Value: web.MoneyRound(d.All.Free), Caption: "отримано, але ще не вкладено", Icon: "piggy-bank"})
 		}
 	</section>
 }
@@ -118,7 +118,7 @@ templ lotCard(r LotRow, shared bool, today string) {
 					@ui.BadgeText(bankTone(r.Lot.Bank), r.Lot.Bank)
 					<h3 class="font-semibold">ОВДП до { r.Lot.Bond.MaturityDate[:4] } р.</h3>
 				</div>
-				<p class="text-xs text-text-muted font-mono">{ r.Lot.Bond.ISIN } · погашення { views.Date(r.Lot.Bond.MaturityDate) }</p>
+				<p class="text-xs text-text-muted font-mono">{ r.Lot.Bond.ISIN } · погашення { web.Date(r.Lot.Bond.MaturityDate) }</p>
 			</div>
 			<div class="flex flex-col items-end gap-1 shrink-0">
 				if shared {
@@ -136,37 +136,37 @@ templ lotCard(r LotRow, shared bool, today string) {
 			<div>
 				<dt class="text-text-muted">Ціна купівлі</dt>
 				<dd class="font-semibold tabular-nums">
-					{ views.Money(r.Lot.Price) }
+					{ web.Money(r.Lot.Price) }
 					<span class="text-text-muted font-normal">× { strconv.FormatInt(r.Lot.Quantity, 10) } шт.</span>
 				</dd>
 			</div>
 			<div class="text-right">
 				<dt class="text-text-muted">Купон / дохідність</dt>
 				<dd class="font-semibold tabular-nums">
-					<span class="text-primary">{ views.PercentBP(r.Lot.Bond.CouponRateBP(today)) }</span>
+					<span class="text-primary">{ web.PercentBP(r.Lot.Bond.CouponRateBP(today)) }</span>
 					if r.Sum.YieldOK {
-						<span class="text-text-muted font-normal">/ { views.Percent(r.Sum.Yield) }</span>
+						<span class="text-text-muted font-normal">/ { web.Percent(r.Sum.Yield) }</span>
 					}
 				</dd>
 			</div>
 			<div>
 				<dt class="text-text-muted">Вкладено</dt>
-				<dd class="tabular-nums">{ views.Money(r.Sum.Invested) }</dd>
+				<dd class="tabular-nums">{ web.Money(r.Sum.Invested) }</dd>
 			</div>
 			<div class="text-right">
 				<dt class="text-text-muted">Разом до виплати</dt>
 				<dd class="tabular-nums">
-					<span class="font-semibold">{ views.Money(r.Sum.Total) }</span>
-					<span class={ "text-xs", templ.KV("text-success", r.Sum.Profit >= 0), templ.KV("text-danger", r.Sum.Profit < 0) }>({ views.Signed(r.Sum.Profit) })</span>
+					<span class="font-semibold">{ web.Money(r.Sum.Total) }</span>
+					<span class={ "text-xs", templ.KV("text-success", r.Sum.Profit >= 0), templ.KV("text-danger", r.Sum.Profit < 0) }>({ web.Signed(r.Sum.Profit) })</span>
 				</dd>
 			</div>
 		</dl>
 		<footer class="border-t pt-3 space-y-2 text-xs text-text-muted">
 			<div class="flex items-center justify-between gap-2">
-				<span>Виплат { strconv.Itoa(r.Sum.PaymentsTotal-r.Sum.PaymentsLeft) } з { strconv.Itoa(r.Sum.PaymentsTotal) } · отримано { views.Money(r.Sum.Received) }</span>
+				<span>Виплат { strconv.Itoa(r.Sum.PaymentsTotal-r.Sum.PaymentsLeft) } з { strconv.Itoa(r.Sum.PaymentsTotal) } · отримано { web.Money(r.Sum.Received) }</span>
 				if r.Sum.Next != nil {
 					<span class="tabular-nums text-text">
-						{ views.Date(r.Sum.Next.Date) } → { views.Money(r.Sum.Next.Amount()) }
+						{ web.Date(r.Sum.Next.Date) } → { web.Money(r.Sum.Next.Amount()) }
 					</span>
 				}
 			</div>

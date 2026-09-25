@@ -1,0 +1,29 @@
+package ui
+
+import (
+	"finance/internal/modules/common/ui/templui/checkbox"
+	"finance/internal/modules/common/ui/templui/dialog"
+	"finance/internal/modules/common/ui/templui/dropdown"
+	"finance/internal/modules/common/ui/templui/input"
+	"finance/internal/modules/common/ui/templui/label"
+	"finance/internal/modules/common/ui/templui/popover"
+	"finance/internal/modules/common/ui/templui/selectbox"
+	"finance/internal/modules/common/ui/templui/tabs"
+	"finance/internal/modules/common/ui/templui/textarea"
+	"finance/internal/modules/common/ui/templui/toast"
+)
+
+// Scripts loads templUI component JS (external files, CSP 'self'). Rendered
+// once in the base layout; the scripts watch the DOM, so htmx swaps just work.
+templ Scripts() {
+	@input.Script()
+	@label.Script()
+	@checkbox.Script()
+	@textarea.Script()
+	@selectbox.Script()
+	@popover.Script()
+	@dropdown.Script()
+	@dialog.Script()
+	@tabs.Script()
+	@toast.Script()
+}

@@ -1,9 +1,9 @@
 package pages
 
 import (
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 type LoginData struct {
@@ -12,8 +12,8 @@ type LoginData struct {
 }
 
 templ Login(d LoginData) {
-	@layouts.Auth("Вхід", "Увійдіть, щоб побачити свій портфель") {
-		<form method="post" action={ views.URL(ctx, "/login") } class="space-y-4" novalidate>
+	@layout.Auth("Вхід", "Увійдіть, щоб побачити свій портфель") {
+		<form method="post" action={ web.URL(ctx, "/login") } class="space-y-4" novalidate>
 			if d.Error != "" {
 				@ui.Alert(ui.AlertError, "") {
 					{ d.Error }

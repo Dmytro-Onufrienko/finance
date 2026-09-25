@@ -1,0 +1,115 @@
+package bonds
+
+import (
+	"finance/internal/modules/common/banks"
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
+)
+
+const purchaseModalID = "add-purchase"
+
+// bondOptions: "до 13.01.2027 · купон 16,61% · UA4000234413" — searchable by
+// date and ISIN, with the real coupon rather than the NBU auction rate.
+func bondOptions(bonds []Bond) []ui.Option {
+	options := make([]ui.Option, 0, len(bonds))
+	for _, bond := range bonds {
+		label := "до " + dates.Format(bond.MaturityDate)
+		if rate := bond.NextCouponRate(); rate > 0 {
+			label += " · купон " + rate.Format()
+		}
+		options = append(options, ui.Option{Value: bond.ISIN, Label: label + " · " + bond.ISIN})
+	}
+	return options
+}
+
+templ addPurchaseButton() {
+	@ui.ModalTrigger(purchaseModalID) {
+		@ui.Button(ui.ButtonProps{IconLeft: "plus"}) {
+			Додати ОВДП
+		}
+	}
+}
+
+templ purchaseFormModal(view PurchaseFormView) {
+	@ui.Modal(ui.ModalProps{ID: purchaseModalID, Title: "Додати ОВДП", Description: "Одна покупка — один актив, навіть якщо штук кілька."}) {
+		@PurchaseFormFields(view)
+	}
+}
+
+// PurchaseFormPage shows the form on its own page (no-JS fallback after a failed submit).
+templ PurchaseFormPage(view PurchaseFormView) {
+	@layout.App("Нова ОВДП", "bonds") {
+		@ui.PageHeader("Нова ОВДП", "", nil)
+		@ui.Card(ui.CardProps{Class: "max-w-xl"}) {
+			@PurchaseFormFields(view)
+		}
+	}
+}
+
+// PurchaseFormFields is the form itself. htmx posts it and swaps it in place:
+// on validation errors the server returns it again (422) with the messages.
+templ PurchaseFormFields(view PurchaseFormView) {
+	{{ form, errors := view.Form, view.Errors }}
+	<form
+		id="purchase-form"
+		method="post"
+		action={ web.URL(ctx, "/bonds") }
+		hx-post={ web.URL(ctx, "/bonds") }
+		hx-target="this"
+		hx-swap="outerHTML"
+		class="space-y-4"
+		novalidate
+	>
+		if errors.Has(web.FormError) {
+			@ui.Alert(ui.AlertError, "") {
+				{ errors[web.FormError] }
+			}
+		}
+		@ui.FormField(ui.FormFieldProps{For: "purchase-isin", Label: "ОВДП", Hint: "Графік купонів і дата погашення підтягнуться з НБУ", Error: errors[fieldISIN], Required: true}) {
+			@ui.Select(ui.SelectProps{ID: "purchase-isin", Name: fieldISIN, Placeholder: "Оберіть облігацію", Options: bondOptions(view.BondsOnSale), Selected: form.ISIN, HasError: errors.Has(fieldISIN), Searchable: true})
+		}
+		@ui.FormField(ui.FormFieldProps{For: "purchase-bank", Label: "Банк / брокер", Error: errors[fieldBank], Required: true}) {
+			@ui.Select(ui.SelectProps{ID: "purchase-bank", Name: fieldBank, Placeholder: "Оберіть банк", Options: banks.Options(banks.BondSellers), Selected: form.Bank, HasError: errors.Has(fieldBank)})
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "purchase-quantity", Label: "Кількість, шт.", Error: errors[fieldQuantity], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "purchase-quantity", Name: fieldQuantity, Type: "number", Value: form.Quantity, HasError: errors.Has(fieldQuantity), Attrs: templ.Attributes{"min": "1", "step": "1", "inputmode": "numeric"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "purchase-price", Label: "Ціна за 1 шт., ₴", Hint: "Скільки фактично заплатили", Error: errors[fieldPricePerBond], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "purchase-price", Name: fieldPricePerBond, Value: form.PricePerBond, Placeholder: "1030,50", HasError: errors.Has(fieldPricePerBond), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "purchase-date", Label: "Дата купівлі", Error: errors[fieldPurchaseDate], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "purchase-date", Name: fieldPurchaseDate, Type: "date", Value: form.PurchaseDate, HasError: errors.Has(fieldPurchaseDate), Attrs: templ.Attributes{"max": view.Today}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "purchase-fee", Label: "Комісія, ₴", Error: errors[fieldFee]}) {
+				@ui.Input(ui.InputProps{ID: "purchase-fee", Name: fieldFee, Value: form.Fee, Placeholder: "0", HasError: errors.Has(fieldFee), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		@ui.FormField(ui.FormFieldProps{Label: "Джерело коштів", Error: errors[fieldFunding]}) {
+			@ui.RadioCards(fieldFunding, form.Funding, []ui.RadioOption{
+				{Value: string(FundingNewSavings), Label: "Нові заощадження"},
+				{Value: string(FundingReinvestedPayouts), Label: "З отриманих виплат", Hint: "реінвестиція купонів чи погашення"},
+			})
+		}
+		if view.GroupName != "" {
+			<div class="rounded-xl border bg-surface-2/40 px-3 py-2.5">
+				@ui.Checkbox(ui.CheckboxProps{ID: "purchase-shared", Name: fieldShared, Value: "1", Label: "Спільна — видно групі «" + view.GroupName + "»", Checked: form.Shared})
+			</div>
+		}
+		@ui.FormField(ui.FormFieldProps{For: "purchase-note", Label: "Нотатка", Error: errors[fieldNote]}) {
+			@ui.Textarea(ui.TextareaProps{ID: "purchase-note", Name: fieldNote, Value: form.Note, Rows: 2, HasError: errors.Has(fieldNote)})
+		}
+		<div class="flex justify-end gap-2 pt-2">
+			@ui.ModalClose() {
+				@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+					Скасувати
+				}
+			}
+			@ui.Button(ui.ButtonProps{Type: "submit", IconLeft: "check"}) {
+				Зберегти
+			}
+		</div>
+	</form>
+}

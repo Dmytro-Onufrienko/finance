@@ -18,7 +18,7 @@ import (
 	"slices"
 	"time"
 
-	"finance/internal/fin"
+	"finance/internal/modules/common/finmath"
 )
 
 type Mode string
@@ -287,17 +287,17 @@ func Summarize(d Deposit, today string) Summary {
 
 	// running balance, totals, cash flows
 	var bal int64
-	var flows []fin.Flow
+	var flows []finmath.Flow
 	for i := range events {
 		e := &events[i]
 		e.Past = e.Date <= today
 		switch e.Kind {
 		case KindTopUp:
 			bal += e.Amount
-			flows = append(flows, fin.Flow{Date: e.Date, Amount: -float64(e.Amount)})
+			flows = append(flows, finmath.Flow{Date: e.Date, Amount: -float64(e.Amount)})
 		case KindWithdraw:
 			bal -= e.Amount
-			flows = append(flows, fin.Flow{Date: e.Date, Amount: float64(e.Amount)})
+			flows = append(flows, finmath.Flow{Date: e.Date, Amount: float64(e.Amount)})
 		case KindAccrual:
 			bal += e.Net()
 			s.Term.add(*e)
@@ -306,7 +306,7 @@ func Summarize(d Deposit, today string) Summary {
 			}
 		case KindPayout, KindReturn, KindClose:
 			bal -= e.Amount
-			flows = append(flows, fin.Flow{Date: e.Date, Amount: float64(e.Amount)})
+			flows = append(flows, finmath.Flow{Date: e.Date, Amount: float64(e.Amount)})
 		}
 		if e.Kind == KindClose {
 			bal = 0
@@ -331,7 +331,7 @@ func Summarize(d Deposit, today string) Summary {
 	}
 	s.Events = events
 	s.Principal = principalOn(events, today)
-	s.Yield, s.YieldOK = fin.XIRR(flows)
+	s.Yield, s.YieldOK = finmath.XIRR(flows)
 	return s
 }
 

@@ -3,7 +3,7 @@ package handlers
 import (
 	"net/http"
 
-	"finance/internal/views/components/ui"
+	"finance/internal/modules/common/ui"
 	"finance/internal/views/pages"
 )
 

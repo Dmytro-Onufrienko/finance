@@ -1,0 +1,101 @@
+package ui
+
+import (
+	"finance/internal/modules/common/ui/templui/card"
+	"finance/internal/modules/common/ui/templui/utils"
+)
+
+type CardProps struct {
+	Title       string
+	Description string
+	Header      templ.Component // extra header content (actions), right-aligned
+	Footer      templ.Component
+	Class       string
+}
+
+templ Card(p CardProps) {
+	@card.Card(card.Props{Class: utils.TwMerge("rounded-2xl bg-surface border shadow-card gap-4 py-5", p.Class)}) {
+		if p.Title != "" || p.Header != nil {
+			@card.Header(card.HeaderProps{Class: "px-5 flex items-start justify-between gap-4"}) {
+				<div class="space-y-1">
+					if p.Title != "" {
+						@card.Title(card.TitleProps{Class: "text-base font-semibold"}) {
+							{ p.Title }
+						}
+					}
+					if p.Description != "" {
+						@card.Description(card.DescriptionProps{Class: "text-sm text-text-muted"}) {
+							{ p.Description }
+						}
+					}
+				</div>
+				if p.Header != nil {
+					@p.Header
+				}
+			}
+		}
+		@card.Content(card.ContentProps{Class: "px-5"}) {
+			{ children... }
+		}
+		if p.Footer != nil {
+			@card.Footer(card.FooterProps{Class: "px-5 border-t pt-4 gap-2"}) {
+				@p.Footer
+			}
+		}
+	}
+}
+
+type Tone string
+
+const (
+	ToneNeutral Tone = "neutral"
+	ToneAccent  Tone = "accent"
+	ToneSuccess Tone = "success"
+	ToneDanger  Tone = "danger"
+	ToneWarning Tone = "warning"
+	ToneInfo    Tone = "info"
+	ToneViolet  Tone = "violet"
+)
+
+// toneText maps a tone to a text color class.
+func toneText(t Tone) string {
+	return map[Tone]string{
+		ToneAccent: "text-primary", ToneSuccess: "text-success", ToneDanger: "text-danger",
+		ToneWarning: "text-warning", ToneInfo: "text-info", ToneViolet: "text-violet",
+	}[t]
+}
+
+type StatCardProps struct {
+	Title   string
+	Value   string // preformatted, e.g. "125 400,00 ₴"
+	Caption string
+	Tone    Tone   // colors the value
+	Trend   string // optional, e.g. "+2,4%"
+	TrendUp bool
+	Icon    string
+}
+
+templ StatCard(p StatCardProps) {
+	<div class="rounded-2xl bg-surface border shadow-card p-5 flex flex-col gap-2">
+		<div class="flex items-center justify-between text-sm text-text-muted">
+			<span>{ p.Title }</span>
+			if p.Icon != "" {
+				@Icon(p.Icon, "size-4")
+			}
+		</div>
+		<div class={ "text-3xl font-bold tracking-tight tabular-nums", toneText(p.Tone) }>{ p.Value }</div>
+		<div class="flex items-center gap-2 text-xs text-text-muted">
+			if p.Trend != "" {
+				<span class={ "inline-flex items-center gap-0.5 font-semibold tabular-nums", templ.KV("text-success", p.TrendUp), templ.KV("text-danger", !p.TrendUp) }>
+					if p.TrendUp {
+						@Icon("trending-up", "size-3.5")
+					} else {
+						@Icon("trending-down", "size-3.5")
+					}
+					{ p.Trend }
+				</span>
+			}
+			{ p.Caption }
+		</div>
+	</div>
+}

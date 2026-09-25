@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"finance/internal/deposits"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 type DepositRow struct {
@@ -56,7 +56,7 @@ func termProgress(d deposits.Deposit, today string) (int, int) {
 }
 
 templ Deposits(d DepositsData) {
-	@layouts.App("Депозити", "deposits") {
+	@layout.App("Депозити", "deposits") {
 		@ui.PageHeader("Депозити", d.subtitle(), addDepositButton())
 		@addDepositModal(d.Form)
 		if len(d.Active) == 0 && d.Archived == 0 {
@@ -70,10 +70,10 @@ templ Deposits(d DepositsData) {
 			<div class="space-y-8">
 				<section class="space-y-4" aria-label="Зведення">
 					@ui.Grid(4) {
-						@ui.StatCard(ui.StatCardProps{Title: "На депозитах", Value: views.MoneyRound(d.Principal), Caption: "тіло активних депозитів", Icon: "piggy-bank"})
-						@ui.StatCard(ui.StatCardProps{Title: "Отримано чистими", Value: views.MoneyRound(d.ToDate.Net()), Tone: ui.ToneSuccess, Caption: "проценти після податків", Icon: "banknote"})
-						@ui.StatCard(ui.StatCardProps{Title: "Податок і збір", Value: views.MoneyRound(d.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "18% ПДФО + 5% військовий, утримано", Icon: "landmark"})
-						@ui.StatCard(ui.StatCardProps{Title: "Очікується за весь строк", Value: views.MoneyRound(d.Term.Net()), Tone: ui.ToneAccent, Caption: "чисті проценти активних", Icon: "calendar-clock"})
+						@ui.StatCard(ui.StatCardProps{Title: "На депозитах", Value: web.MoneyRound(d.Principal), Caption: "тіло активних депозитів", Icon: "piggy-bank"})
+						@ui.StatCard(ui.StatCardProps{Title: "Отримано чистими", Value: web.MoneyRound(d.ToDate.Net()), Tone: ui.ToneSuccess, Caption: "проценти після податків", Icon: "banknote"})
+						@ui.StatCard(ui.StatCardProps{Title: "Податок і збір", Value: web.MoneyRound(d.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "18% ПДФО + 5% військовий, утримано", Icon: "landmark"})
+						@ui.StatCard(ui.StatCardProps{Title: "Очікується за весь строк", Value: web.MoneyRound(d.Term.Net()), Tone: ui.ToneAccent, Caption: "чисті проценти активних", Icon: "calendar-clock"})
 					}
 				</section>
 				<section class="space-y-4" aria-labelledby="active-deposits">
@@ -100,15 +100,15 @@ templ Deposits(d DepositsData) {
 
 templ depositCard(r DepositRow, shared bool, today string) {
 	{{ done, total := termProgress(r.D, today) }}
-	<a href={ views.URL(ctx, "/deposits/"+strconv.FormatInt(r.D.ID, 10)) } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-4 hover:border-primary/40 transition-colors">
+	<a href={ web.URL(ctx, "/deposits/"+strconv.FormatInt(r.D.ID, 10)) } class="block rounded-2xl border bg-surface shadow-card p-5 space-y-4 hover:border-primary/40 transition-colors">
 		<header class="flex items-start justify-between gap-3">
 			<div class="min-w-0 space-y-1">
 				<div class="flex flex-wrap items-center gap-2">
 					@ui.BadgeText(bankTone(r.D.Bank), r.D.Bank)
-					<h3 class="font-semibold">Депозит { views.PercentBP(r.D.RateBP) }</h3>
+					<h3 class="font-semibold">Депозит { web.PercentBP(r.D.RateBP) }</h3>
 				</div>
 				<p class="text-xs text-text-muted">
-					{ views.Date(r.D.OpenDate) } — { views.Date(r.D.EndDate) } · { modeLabel(r.D.Mode) }
+					{ web.Date(r.D.OpenDate) } — { web.Date(r.D.EndDate) } · { modeLabel(r.D.Mode) }
 					if r.D.Name != "" {
 						· { r.D.Name }
 					}
@@ -124,31 +124,31 @@ templ depositCard(r DepositRow, shared bool, today string) {
 		<dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
 			<div>
 				<dt class="text-text-muted">Тіло</dt>
-				<dd class="font-semibold tabular-nums">{ views.Money(r.S.Principal) }</dd>
+				<dd class="font-semibold tabular-nums">{ web.Money(r.S.Principal) }</dd>
 			</div>
 			<div class="text-right">
 				<dt class="text-text-muted">Отримано чистими</dt>
-				<dd class="font-semibold tabular-nums text-success">{ views.Money(r.S.ToDate.Net()) }</dd>
+				<dd class="font-semibold tabular-nums text-success">{ web.Money(r.S.ToDate.Net()) }</dd>
 			</div>
 			<div>
 				<dt class="text-text-muted">Податок + збір</dt>
-				<dd class="tabular-nums">{ views.Money(r.S.ToDate.Withheld()) }</dd>
+				<dd class="tabular-nums">{ web.Money(r.S.ToDate.Withheld()) }</dd>
 			</div>
 			<div class="text-right">
 				<dt class="text-text-muted">За весь строк</dt>
-				<dd class="tabular-nums">{ views.Money(r.S.Term.Net()) } <span class="text-xs text-text-muted">чистими</span></dd>
+				<dd class="tabular-nums">{ web.Money(r.S.Term.Net()) } <span class="text-xs text-text-muted">чистими</span></dd>
 			</div>
 		</dl>
 		<footer class="border-t pt-3 space-y-2 text-xs text-text-muted">
 			<div class="flex items-center justify-between gap-2">
 				<span>
 					if r.D.AutoAmount > 0 {
-						автопоповнення { views.Money(r.D.AutoAmount) } { strconv.Itoa(r.D.AutoDay) }-го ·
+						автопоповнення { web.Money(r.D.AutoAmount) } { strconv.Itoa(r.D.AutoDay) }-го ·
 					}
 					минуло { strconv.Itoa(done) } з { strconv.Itoa(total) } дн.
 				</span>
 				if r.S.Next != nil {
-					<span class="tabular-nums text-text">{ views.Date(r.S.Next.Date) } → { views.Money(r.S.Next.Amount) }</span>
+					<span class="tabular-nums text-text">{ web.Date(r.S.Next.Date) } → { web.Money(r.S.Next.Amount) }</span>
 				}
 			</div>
 			<progress class="payout-progress" value={ strconv.Itoa(done) } max={ strconv.Itoa(total) }></progress>
@@ -200,8 +200,8 @@ templ DepositForm(d DepositFormData) {
 	<form
 		id="deposit-form"
 		method="post"
-		action={ views.URL(ctx, d.Action) }
-		hx-post={ views.URL(ctx, d.Action) }
+		action={ web.URL(ctx, d.Action) }
+		hx-post={ web.URL(ctx, d.Action) }
 		hx-target="this"
 		hx-swap="outerHTML"
 		class="space-y-4"
@@ -280,7 +280,7 @@ templ DepositForm(d DepositFormData) {
 }
 
 templ DepositFormPage(d DepositFormData) {
-	@layouts.App("Новий депозит", "deposits") {
+	@layout.App("Новий депозит", "deposits") {
 		@ui.PageHeader("Новий депозит", "", nil)
 		@ui.Card(ui.CardProps{Class: "max-w-2xl"}) {
 			@DepositForm(d)

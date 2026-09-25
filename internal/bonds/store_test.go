@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"finance/internal/db"
+	"finance/internal/core/database"
 )
 
 func TestHundredths(t *testing.T) {
@@ -54,12 +54,12 @@ func TestParseNBU(t *testing.T) {
 func fixture(t *testing.T) (*sql.DB, Viewer, Viewer, Viewer) {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	d, err := database.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if err := db.Migrate(ctx, d); err != nil {
+	if err := database.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
 	mustExec(t, d, `INSERT INTO groups(id, name) VALUES (1, 'g')`)

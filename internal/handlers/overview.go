@@ -4,18 +4,18 @@ import (
 	"net/http"
 	"time"
 
-	"finance/internal/auth"
+	"finance/internal/core/security"
 	"finance/internal/bonds"
 	"finance/internal/deposits"
-	"finance/internal/views"
+	"finance/internal/modules/common/web"
 	"finance/internal/views/pages"
 )
 
 // Overview is the dashboard: all asset classes of the current view together.
 func (h *Handlers) Overview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	u := auth.UserFrom(ctx)
-	shared := views.ScopeFrom(ctx) == views.ScopeShared
+	u := security.UserFrom(ctx)
+	shared := web.ScopeFrom(ctx) == web.ScopeShared
 	scope := bonds.ScopePersonal
 	if shared {
 		scope = bonds.ScopeShared

@@ -1,0 +1,95 @@
+package bonds
+
+import (
+	"strconv"
+
+	"finance/internal/modules/common/access"
+	"finance/internal/modules/common/money"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+)
+
+// PortfolioPageView is the ОВДП tab (GET /bonds).
+templ PortfolioPageView(page PortfolioPage) {
+	@layout.App("ОВДП", "bonds") {
+		@ui.PageHeader("Портфель ОВДП", portfolioSubtitle(page), addPurchaseButton())
+		@purchaseFormModal(page.PurchaseForm)
+		if len(page.ActivePurchases) == 0 && page.ArchivedCount == 0 {
+			@ui.EmptyState(ui.EmptyStateProps{
+				Icon:        "landmark",
+				Title:       "Тут з'явиться ваш портфель ОВДП",
+				Description: "Додайте першу облігацію — дати купонів і погашення підтягнуться з НБУ автоматично.",
+				Action:      addPurchaseButton(),
+			})
+		} else {
+			<div class="space-y-8">
+				@portfolioSummary(page)
+				if page.PayoutChart != nil {
+					@ui.Card(ui.CardProps{Title: "Виплати на 12 місяців", Description: "Купони й погашення за активними ОВДП"}) {
+						@ui.Chart("bond-payouts-chart", "bar", *page.PayoutChart)
+					}
+				}
+				@activePurchases(page)
+			</div>
+		}
+	}
+}
+
+func portfolioSubtitle(page PortfolioPage) string {
+	if page.Scope == access.ScopeShared {
+		return "Спільні активи групи «" + page.GroupName + "»"
+	}
+	return "Мої особисті активи"
+}
+
+// profitShare is profit relative to the money invested, for the trend badge.
+func profitShare(totals PortfolioTotals) string {
+	if totals.Invested == 0 {
+		return ""
+	}
+	return money.FormatRatio(float64(totals.Profit) / float64(totals.Invested))
+}
+
+templ portfolioSummary(page PortfolioPage) {
+	{{ active, all := page.ActiveTotals, page.AllTotals }}
+	<section class="space-y-4" aria-label="Зведення">
+		@ui.Grid(4) {
+			@ui.StatCard(ui.StatCardProps{Title: "Очікується до виплати", Value: active.Remaining.FormatRounded(), Caption: "тіло + майбутні купони", Icon: "calendar-clock"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вкладено", Value: active.Invested.FormatRounded(), Caption: "в активні ОВДП", Icon: "wallet"})
+			@ui.StatCard(ui.StatCardProps{Title: "Очікуваний прибуток", Value: active.Profit.FormatSigned(), Tone: ui.ToneAccent, Trend: profitShare(active), TrendUp: active.Profit >= 0, Caption: "за весь строк", Icon: "trending-up"})
+			if active.HasYield {
+				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: money.FormatRatio(active.Yield), Tone: ui.ToneViolet, Caption: "річних, з урахуванням ціни купівлі", Icon: "percent"})
+			} else {
+				@ui.StatCard(ui.StatCardProps{Title: "Дохідність", Value: "—", Caption: "немає активних ОВДП", Icon: "percent"})
+			}
+		}
+		@ui.Grid(3) {
+			@ui.StatCard(ui.StatCardProps{Title: "Отримано виплат", Value: all.Received.FormatRounded(), Tone: ui.ToneSuccess, Caption: "купони й погашення на картку", Icon: "banknote"})
+			@ui.StatCard(ui.StatCardProps{Title: "Реінвестовано", Value: all.Reinvested.FormatRounded(), Tone: ui.ToneInfo, Caption: "куплено ОВДП з отриманих виплат", Icon: "refresh-cw"})
+			@ui.StatCard(ui.StatCardProps{Title: "Вільний залишок", Value: all.NotReinvested.FormatRounded(), Caption: "отримано, але ще не вкладено", Icon: "piggy-bank"})
+		}
+	</section>
+}
+
+templ activePurchases(page PortfolioPage) {
+	<section class="space-y-4" aria-labelledby="active-purchases">
+		<div class="flex flex-wrap items-end justify-between gap-2">
+			<div class="flex items-center gap-2">
+				<h2 id="active-purchases" class="text-lg font-semibold">Активні ОВДП</h2>
+				@ui.BadgeText(ui.ToneAccent, strconv.FormatInt(page.BondCount, 10)+" шт.")
+			</div>
+			if page.ArchivedCount > 0 {
+				<span class="text-sm text-text-muted">{ strconv.Itoa(page.ArchivedCount) } в архіві (погашені й продані)</span>
+			}
+		</div>
+		if len(page.ActivePurchases) == 0 {
+			<p class="text-sm text-text-muted">Активних ОВДП немає — усі погашені або продані.</p>
+		} else {
+			@ui.Grid(2) {
+				for _, row := range page.ActivePurchases {
+					@PurchaseCard(row, page.Scope == access.ScopeShared, page.Today)
+				}
+			}
+		}
+	</section>
+}

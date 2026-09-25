@@ -22,12 +22,12 @@ import (
 	_ "time/tzdata" // distroless has no zoneinfo; embed it for Europe/Kyiv
 
 	"finance"
-	"finance/internal/auth"
-	"finance/internal/backup"
+	"finance/internal/core/security"
+	"finance/internal/core/backup"
 	"finance/internal/bonds"
-	"finance/internal/config"
-	"finance/internal/db"
-	"finance/internal/server"
+	"finance/internal/core/config"
+	"finance/internal/core/database"
+	"finance/internal/core/server"
 )
 
 func main() {
@@ -70,16 +70,16 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	database, err := db.Open(cfg.DBPath)
+	sqlDB, err := database.Open(cfg.DBPath)
 	if err != nil {
 		return fmt.Errorf("open db: %w", err)
 	}
 	defer func() {
-		if err := database.Close(); err != nil {
+		if err := sqlDB.Close(); err != nil {
 			log.Error("close db", "err", err)
 		}
 	}()
-	if err := db.Migrate(ctx, database); err != nil {
+	if err := database.Migrate(ctx, sqlDB); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
 
@@ -92,7 +92,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		// and can catch a half-written file from the tailwind/esbuild watchers.
 		static = os.DirFS("static")
 	}
-	sessions := &auth.Sessions{DB: database, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
+	sessions := &security.Sessions{DB: sqlDB, TTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
 	go every(ctx, time.Hour, func() {
 		if n, err := sessions.Cleanup(ctx); err != nil {
 			log.Error("session cleanup", "err", err)
@@ -101,7 +101,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		}
 	})
 
-	go newBackup(cfg, database, log).Schedule(ctx, cfg.BackupHour, cfg.BackupMinute)
+	go newBackup(cfg, sqlDB, log).Schedule(ctx, cfg.BackupHour, cfg.BackupMinute)
 
 	// ОВДП list and payment schedules from the NBU: at startup, then daily.
 	go every(ctx, 24*time.Hour, func() {
@@ -110,7 +110,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 			log.Error("nbu sync", "err", err)
 			return
 		}
-		n, err := bonds.SyncBonds(ctx, database, list, time.Now())
+		n, err := bonds.SyncBonds(ctx, sqlDB, list, time.Now())
 		if err != nil {
 			log.Error("nbu sync", "err", err)
 			return
@@ -118,7 +118,7 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 		log.Info("nbu sync", "bonds", len(list), "changed", n)
 	})
 
-	handler, err := server.New(server.Deps{Cfg: cfg, DB: database, Log: log, Static: static, Sessions: sessions})
+	handler, err := server.New(server.Deps{Cfg: cfg, DB: sqlDB, Log: log, Static: static, Sessions: sessions})
 	if err != nil {
 		return err
 	}
@@ -150,24 +150,24 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-func newBackup(cfg *config.Config, database *sql.DB, log *slog.Logger) *backup.Backup {
+func newBackup(cfg *config.Config, sqlDB *sql.DB, log *slog.Logger) *backup.Backup {
 	return &backup.Backup{
-		DB: database, Dir: cfg.BackupDir, KeepDaily: cfg.BackupKeepDaily, KeepMonthly: cfg.BackupKeepMonthly,
+		DB: sqlDB, Dir: cfg.BackupDir, KeepDaily: cfg.BackupKeepDaily, KeepMonthly: cfg.BackupKeepMonthly,
 		Loc: cfg.Location, Log: log,
 	}
 }
 
 func backupNow(cfg *config.Config, log *slog.Logger) error {
 	ctx := context.Background()
-	database, err := db.Open(cfg.DBPath)
+	sqlDB, err := database.Open(cfg.DBPath)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = database.Close() }()
-	if err := db.Migrate(ctx, database); err != nil {
+	defer func() { _ = sqlDB.Close() }()
+	if err := database.Migrate(ctx, sqlDB); err != nil {
 		return err
 	}
-	_, err = newBackup(cfg, database, log).Run(ctx)
+	_, err = newBackup(cfg, sqlDB, log).Run(ctx)
 	return err
 }
 

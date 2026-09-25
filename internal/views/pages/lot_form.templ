@@ -2,9 +2,9 @@ package pages
 
 import (
 	"finance/internal/bonds"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 // BondSellers: banks and brokers that sell ОВДП (badge colors: bankTone).
@@ -40,9 +40,9 @@ type LotFormData struct {
 func bondOptions(bs []bonds.Bond) []ui.Option {
 	opts := make([]ui.Option, 0, len(bs))
 	for _, b := range bs {
-		label := "до " + views.Date(b.MaturityDate)
+		label := "до " + web.Date(b.MaturityDate)
 		if r := b.NextCouponRateBP(); r > 0 {
-			label += " · купон " + views.PercentBP(r)
+			label += " · купон " + web.PercentBP(r)
 		}
 		opts = append(opts, ui.Option{Value: b.ISIN, Label: label + " · " + b.ISIN})
 	}
@@ -63,8 +63,8 @@ templ LotForm(d LotFormData) {
 	<form
 		id="lot-form"
 		method="post"
-		action={ views.URL(ctx, "/bonds") }
-		hx-post={ views.URL(ctx, "/bonds") }
+		action={ web.URL(ctx, "/bonds") }
+		hx-post={ web.URL(ctx, "/bonds") }
 		hx-target="this"
 		hx-swap="outerHTML"
 		class="space-y-4"
@@ -124,7 +124,7 @@ templ LotForm(d LotFormData) {
 
 // LotFormPage shows the form on its own page (no-JS fallback after a failed submit).
 templ LotFormPage(d LotFormData) {
-	@layouts.App("Нова ОВДП", "bonds") {
+	@layout.App("Нова ОВДП", "bonds") {
 		@ui.PageHeader("Нова ОВДП", "", nil)
 		@ui.Card(ui.CardProps{Class: "max-w-xl"}) {
 			@LotForm(d)

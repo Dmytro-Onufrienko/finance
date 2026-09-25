@@ -1,0 +1,146 @@
+package ui
+
+import (
+	"finance/internal/modules/common/ui/templui/table"
+	"finance/internal/modules/common/ui/templui/tabs"
+	"finance/internal/modules/common/ui/templui/utils"
+)
+
+type TabItem struct {
+	Value string
+	Label string
+	HxGet string // server-driven tab: loads into the Tabs panel via htmx
+}
+
+type TabsProps struct {
+	ID     string
+	Items  []TabItem
+	Active string
+}
+
+// Tabs: client-side (children = TabPanel per item) or htmx-driven (items with
+// HxGet; children = initial content of the shared panel #<ID>-panel).
+templ Tabs(p TabsProps) {
+	@tabs.Tabs(tabs.Props{ID: p.ID}) {
+		@tabs.List(tabs.ListProps{Class: "rounded-xl bg-surface-2/60 p-1 h-10 w-fit"}) {
+			for _, it := range p.Items {
+				{{
+					attrs := templ.Attributes{}
+					if it.HxGet != "" {
+						attrs = templ.Attributes{"hx-get": it.HxGet, "hx-target": "#" + p.ID + "-panel", "hx-swap": "innerHTML"}
+					}
+				}}
+				@tabs.Trigger(tabs.TriggerProps{Value: it.Value, IsActive: it.Value == p.Active, Attributes: attrs, Class: "rounded-lg px-3"}) {
+					{ it.Label }
+				}
+			}
+		}
+		if hasHx(p.Items) {
+			<div id={ p.ID + "-panel" }>
+				{ children... }
+			</div>
+		} else {
+			{ children... }
+		}
+	}
+}
+
+func hasHx(items []TabItem) bool {
+	for _, it := range items {
+		if it.HxGet != "" {
+			return true
+		}
+	}
+	return false
+}
+
+templ TabPanel(value string, active bool) {
+	@tabs.Content(tabs.ContentProps{Value: value, IsActive: active}) {
+		{ children... }
+	}
+}
+
+// Table family: thin wrappers so styling lives here.
+templ Table() {
+	<div class="overflow-x-auto rounded-2xl border bg-surface">
+		@table.Table() {
+			{ children... }
+		}
+	</div>
+}
+
+templ THead() {
+	@table.Header(table.HeaderProps{Class: "bg-surface-2/40"}) {
+		{ children... }
+	}
+}
+
+templ TBody() {
+	@table.Body() {
+		{ children... }
+	}
+}
+
+templ TR() {
+	@table.Row(table.RowProps{Class: "hover:bg-surface-2/40"}) {
+		{ children... }
+	}
+}
+
+// TH / TD: numeric=true right-aligns with tabular figures (money, quantities).
+templ TH(numeric bool) {
+	@table.Head(table.HeadProps{Class: utils.TwMerge("px-4 text-xs uppercase tracking-wide text-text-muted", utils.If(numeric, "text-right"))}) {
+		{ children... }
+	}
+}
+
+templ TD(numeric bool) {
+	@table.Cell(table.CellProps{Class: utils.TwMerge("px-4 py-3", utils.If(numeric, "text-right tabular-nums"))}) {
+		{ children... }
+	}
+}
+
+templ List() {
+	<ul class="divide-y rounded-2xl border bg-surface">
+		{ children... }
+	</ul>
+}
+
+type ListItemProps struct {
+	Title    string
+	Subtitle string
+	Icon     string
+	Href     string
+	Trailing templ.Component // right side: amount, badge, actions
+}
+
+templ ListItem(p ListItemProps) {
+	<li>
+		if p.Href != "" {
+			<a href={ templ.SafeURL(p.Href) } class="flex items-center gap-3 px-4 py-3 hover:bg-surface-2/40 first:rounded-t-2xl last:rounded-b-2xl">
+				@listItemBody(p)
+			</a>
+		} else {
+			<div class="flex items-center gap-3 px-4 py-3">
+				@listItemBody(p)
+			</div>
+		}
+	</li>
+}
+
+templ listItemBody(p ListItemProps) {
+	if p.Icon != "" {
+		<div class="grid place-items-center size-9 rounded-xl bg-surface-2 text-text-muted">
+			@Icon(p.Icon, "size-4")
+		</div>
+	}
+	<div class="min-w-0 flex-1">
+		<div class="truncate font-medium">{ p.Title }</div>
+		if p.Subtitle != "" {
+			<div class="truncate text-sm text-text-muted">{ p.Subtitle }</div>
+		}
+	</div>
+	if p.Trailing != nil {
+		@p.Trailing
+	}
+}

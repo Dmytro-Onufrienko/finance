@@ -6,7 +6,7 @@ package bonds
 import (
 	"slices"
 
-	"finance/internal/fin"
+	"finance/internal/modules/common/finmath"
 )
 
 const (
@@ -149,7 +149,7 @@ func Summarize(l Lot, today string) Summary {
 	s.PaymentsTotal = len(s.Flows)
 	s.Total = s.Coupons + s.Principal
 	s.Profit = s.Total - s.Invested
-	s.Yield, s.YieldOK = fin.XIRR(append([]fin.Flow{{Date: l.PurchaseDate, Amount: -float64(s.Invested)}}, flowsOf(s.Flows)...))
+	s.Yield, s.YieldOK = finmath.XIRR(append([]finmath.Flow{{Date: l.PurchaseDate, Amount: -float64(s.Invested)}}, flowsOf(s.Flows)...))
 	return s
 }
 
@@ -180,7 +180,7 @@ type Portfolio struct {
 
 func Aggregate(lots []Lot, sums []Summary) Portfolio {
 	var p Portfolio
-	var flows []fin.Flow
+	var flows []finmath.Flow
 	for i, l := range lots {
 		s := sums[i]
 		p.Lots++
@@ -192,18 +192,18 @@ func Aggregate(lots []Lot, sums []Summary) Portfolio {
 		if l.Funding == FundingPayouts {
 			p.Reinvested += s.Invested
 		}
-		flows = append(flows, fin.Flow{Date: l.PurchaseDate, Amount: -float64(s.Invested)})
+		flows = append(flows, finmath.Flow{Date: l.PurchaseDate, Amount: -float64(s.Invested)})
 		flows = append(flows, flowsOf(s.Flows)...)
 	}
 	p.Free = p.Received - p.Reinvested
-	p.Yield, p.YieldOK = fin.XIRR(flows)
+	p.Yield, p.YieldOK = finmath.XIRR(flows)
 	return p
 }
 
-func flowsOf(cs []Cashflow) []fin.Flow {
-	out := make([]fin.Flow, 0, len(cs))
+func flowsOf(cs []Cashflow) []finmath.Flow {
+	out := make([]finmath.Flow, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, fin.Flow{Date: c.Date, Amount: float64(c.Amount())})
+		out = append(out, finmath.Flow{Date: c.Date, Amount: float64(c.Amount())})
 	}
 	return out
 }

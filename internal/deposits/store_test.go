@@ -7,17 +7,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"finance/internal/db"
+	"finance/internal/core/database"
 )
 
 func fixture(t *testing.T) (*sql.DB, Viewer, Viewer, Viewer) {
 	t.Helper()
-	d, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	d, err := database.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { d.Close() })
-	if err := db.Migrate(context.Background(), d); err != nil {
+	if err := database.Migrate(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{

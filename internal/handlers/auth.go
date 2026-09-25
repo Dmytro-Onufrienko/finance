@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"finance/internal/auth"
-	"finance/internal/views"
+	"finance/internal/core/security"
+	"finance/internal/modules/common/web"
 	"finance/internal/views/pages"
 )
 
@@ -14,9 +14,9 @@ func (h *Handlers) LoginForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
-	username := auth.NormalizeUsername(r.PostFormValue("username"))
+	username := security.NormalizeUsername(r.PostFormValue("username"))
 	password := r.PostFormValue("password")
-	ip := auth.ClientIP(r)
+	ip := security.ClientIP(r)
 	ipKey, userKey := "ip:"+ip, "user:"+username
 	data := pages.LoginData{Username: username}
 
@@ -26,8 +26,8 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 		h.render(w, r, http.StatusTooManyRequests, pages.Login(data))
 		return
 	}
-	u, err := auth.Authenticate(r.Context(), h.DB, username, password, h.Params)
-	if errors.Is(err, auth.ErrBadCredentials) {
+	u, err := security.Authenticate(r.Context(), h.DB, username, password, h.Params)
+	if errors.Is(err, security.ErrBadCredentials) {
 		h.IPLimiter.Fail(ipKey)
 		h.UserLimiter.Fail(userKey)
 		h.Log.Warn("login failed", "username", username, "ip", ip)
@@ -45,7 +45,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Log.Info("login", "user_id", u.ID, "ip", ip)
-	http.Redirect(w, r, views.URL(r.Context(), "/"), http.StatusSeeOther)
+	http.Redirect(w, r, web.URL(r.Context(), "/"), http.StatusSeeOther)
 }
 
 func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
@@ -54,5 +54,5 @@ func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Cookie.Clear(w)
-	http.Redirect(w, r, views.URL(r.Context(), "/login"), http.StatusSeeOther)
+	http.Redirect(w, r, web.URL(r.Context(), "/login"), http.StatusSeeOther)
 }

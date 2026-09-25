@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"finance/internal/auth"
+	"finance/internal/core/security"
 	"finance/internal/bonds"
-	"finance/internal/views"
+	"finance/internal/modules/common/web"
 	"finance/internal/views/pages"
 )
 
@@ -19,7 +19,7 @@ import (
 func (h *Handlers) lotForm(r *http.Request, v pages.LotFormValues, errs map[string]string) (pages.LotFormData, error) {
 	today := h.today()
 	list, err := bonds.ListBonds(r.Context(), h.DB, today)
-	u := auth.UserFrom(r.Context())
+	u := security.UserFrom(r.Context())
 	return pages.LotFormData{V: v, Errors: errs, Bonds: list, GroupName: u.GroupName, Today: today}, err
 }
 
@@ -27,17 +27,17 @@ func (h *Handlers) today() string { return time.Now().In(h.Cfg.Location).Format(
 
 // emptyLotForm: defaults — 1 bond, bought today, new money, shared in the shared view.
 func (h *Handlers) emptyLotForm(r *http.Request) (pages.LotFormData, error) {
-	u := auth.UserFrom(r.Context())
+	u := security.UserFrom(r.Context())
 	return h.lotForm(r, pages.LotFormValues{
 		Quantity: "1", PurchaseDate: h.today(), Funding: bonds.FundingSavings,
-		Shared: u.GroupID != 0 && views.ScopeFrom(r.Context()) == views.ScopeShared,
+		Shared: u.GroupID != 0 && web.ScopeFrom(r.Context()) == web.ScopeShared,
 	}, nil)
 }
 
 // CreateLot handles the purchase form (htmx or plain POST).
 func (h *Handlers) CreateLot(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	u := auth.UserFrom(ctx)
+	u := security.UserFrom(ctx)
 	v := pages.LotFormValues{
 		ISIN: strings.TrimSpace(r.PostFormValue("isin")), Bank: strings.TrimSpace(r.PostFormValue("bank")),
 		Quantity: strings.TrimSpace(r.PostFormValue("quantity")), Price: strings.TrimSpace(r.PostFormValue("price")),
@@ -92,13 +92,13 @@ func (h *Handlers) validateLot(r *http.Request, v pages.LotFormValues) (bonds.Lo
 	} else {
 		in.Quantity = q
 	}
-	if p, err := views.ParseMoney(v.Price); err != nil || p == 0 {
+	if p, err := web.ParseMoney(v.Price); err != nil || p == 0 {
 		errs["price"] = "Вкажіть ціну, напр. 1030,50"
 	} else {
 		in.Price = p
 	}
 	if v.Fee != "" {
-		if f, err := views.ParseMoney(v.Fee); err != nil {
+		if f, err := web.ParseMoney(v.Fee); err != nil {
 			errs["fee"] = "Невірна сума"
 		} else {
 			in.Fee = f

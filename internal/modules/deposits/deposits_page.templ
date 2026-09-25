@@ -1,0 +1,71 @@
+package deposits
+
+import (
+	"strconv"
+
+	"finance/internal/modules/common/access"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+)
+
+// DepositsPageView is the deposits tab (GET /deposits).
+templ DepositsPageView(page DepositsPage) {
+	@layout.App("Депозити", "deposits") {
+		@ui.PageHeader("Депозити", depositsSubtitle(page), addDepositButton())
+		@depositFormModal(page.NewDepositForm)
+		if len(page.ActiveDeposits) == 0 && page.ArchivedCount == 0 {
+			@ui.EmptyState(ui.EmptyStateProps{
+				Icon:        "piggy-bank",
+				Title:       "Тут з'являться ваші депозити",
+				Description: "Додайте депозит — проценти, податок 18% і військовий збір 5% порахуються щодня, як у банку.",
+				Action:      addDepositButton(),
+			})
+		} else {
+			<div class="space-y-8">
+				<section class="space-y-4" aria-label="Зведення">
+					@ui.Grid(4) {
+						@ui.StatCard(ui.StatCardProps{Title: "На депозитах", Value: page.ActivePrincipal.FormatRounded(), Caption: "тіло активних депозитів", Icon: "piggy-bank"})
+						@ui.StatCard(ui.StatCardProps{Title: "Отримано чистими", Value: page.InterestSoFar.Net().FormatRounded(), Tone: ui.ToneSuccess, Caption: "проценти після податків", Icon: "banknote"})
+						@ui.StatCard(ui.StatCardProps{Title: "Податок і збір", Value: page.InterestSoFar.Withheld().FormatRounded(), Tone: ui.ToneDanger, Caption: "18% ПДФО + 5% військовий, утримано", Icon: "landmark"})
+						@ui.StatCard(ui.StatCardProps{Title: "Очікується за весь строк", Value: page.InterestFullTerm.Net().FormatRounded(), Tone: ui.ToneAccent, Caption: "чисті проценти активних", Icon: "calendar-clock"})
+					}
+				</section>
+				<section class="space-y-4" aria-labelledby="active-deposits">
+					<div class="flex flex-wrap items-end justify-between gap-2">
+						<h2 id="active-deposits" class="text-lg font-semibold">Активні депозити</h2>
+						if page.ArchivedCount > 0 {
+							<span class="text-sm text-text-muted">{ strconv.Itoa(page.ArchivedCount) } в архіві (завершені й закриті)</span>
+						}
+					</div>
+					if len(page.ActiveDeposits) == 0 {
+						<p class="text-sm text-text-muted">Активних депозитів немає.</p>
+					} else {
+						@ui.Grid(2) {
+							for _, row := range page.ActiveDeposits {
+								@DepositCard(row, page.Scope == access.ScopeShared, page.Today)
+							}
+						}
+					}
+				</section>
+			</div>
+		}
+	}
+}
+
+func depositsSubtitle(page DepositsPage) string {
+	if page.Scope == access.ScopeShared {
+		return "Спільні депозити групи «" + page.GroupName + "»"
+	}
+	return "Мої особисті депозити"
+}
+
+func interestModeLabel(mode InterestMode) string {
+	switch mode {
+	case InterestCapitalized:
+		return "капіталізація"
+	case InterestAtEnd:
+		return "проценти в кінці строку"
+	default:
+		return "проценти щомісяця на картку"
+	}
+}

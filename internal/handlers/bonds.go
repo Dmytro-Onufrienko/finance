@@ -4,25 +4,25 @@ import (
 	"net/http"
 	"time"
 
-	"finance/internal/auth"
+	"finance/internal/core/security"
 	"finance/internal/bonds"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
 	"finance/internal/views/pages"
 )
 
 // Bonds is the ОВДП tab: summary, payouts chart and active lots.
 func (h *Handlers) Bonds(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	u := auth.UserFrom(ctx)
-	scope := views.ScopeFrom(ctx)
+	u := security.UserFrom(ctx)
+	scope := web.ScopeFrom(ctx)
 	lots, err := bonds.ListLots(ctx, h.DB, bonds.Viewer{UserID: u.ID, GroupID: u.GroupID}, bonds.Scope(scope))
 	if err != nil {
 		h.serverError(w, r, err)
 		return
 	}
 	now := time.Now().In(h.Cfg.Location)
-	d := bondsData(lots, now, scope == views.ScopeShared, u.GroupName)
+	d := bondsData(lots, now, scope == web.ScopeShared, u.GroupName)
 	if d.Form, err = h.emptyLotForm(r); err != nil {
 		h.serverError(w, r, err)
 		return
@@ -85,7 +85,7 @@ func (m months) chart(names []string, series ...[]int64) *ui.ChartData {
 	var has bool
 	c := &ui.ChartData{Unit: "₴"}
 	for _, k := range m.keys {
-		c.Labels = append(c.Labels, views.MonthLabel(k))
+		c.Labels = append(c.Labels, web.MonthLabel(k))
 	}
 	for i, s := range series {
 		vals := make([]float64, len(s))

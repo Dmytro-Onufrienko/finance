@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"finance/internal/deposits"
-	"finance/internal/views"
-	"finance/internal/views/components/ui"
-	"finance/internal/views/layouts"
+	"finance/internal/modules/common/web"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
 )
 
 type DepositPageData struct {
@@ -63,7 +63,7 @@ type OpFormValues struct {
 }
 
 func (d DepositPageData) url(ctx context.Context, suffix string) string {
-	return views.URL(ctx, "/deposits/"+strconv.FormatInt(d.D.ID, 10)+suffix)
+	return web.URL(ctx, "/deposits/"+strconv.FormatInt(d.D.ID, 10)+suffix)
 }
 
 func statusLabel(s deposits.Status) (string, ui.Tone) {
@@ -99,7 +99,7 @@ func eventLines(e deposits.Event) []stmtLine {
 		return []stmtLine{{"Зняття", -e.Amount, ""}}
 	case deposits.KindAccrual:
 		return []stmtLine{
-			{"Нарахування процентів за " + views.Date(e.From) + " – " + views.Date(e.To), e.Interest, "text-success"},
+			{"Нарахування процентів за " + web.Date(e.From) + " – " + web.Date(e.To), e.Interest, "text-success"},
 			{"Утримання податку (ПДФО)", -e.Tax, "text-danger"},
 			{"Утримання військового збору", -e.Levy, "text-danger"},
 		}
@@ -128,30 +128,30 @@ func pastEvents(evs []deposits.Event, past bool, show string) []deposits.Event {
 
 func signed(k int64) string {
 	if k > 0 {
-		return "+" + views.MoneyFull(k)
+		return "+" + web.MoneyFull(k)
 	}
-	return views.MoneyFull(k)
+	return web.MoneyFull(k)
 }
 
 templ Deposit(d DepositPageData) {
 	{{ label, tone := statusLabel(d.S.Status) }}
-	@layouts.App("Депозит", "deposits") {
+	@layout.App("Депозит", "deposits") {
 		<div class="mb-2">
-			<a href={ views.URL(ctx, "/deposits") } class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text">
+			<a href={ web.URL(ctx, "/deposits") } class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text">
 				@ui.Icon("arrow-left", "size-4")
 				Депозити
 			</a>
 		</div>
-		@ui.PageHeader(d.D.Bank+" · "+views.PercentBP(d.D.RateBP), views.Date(d.D.OpenDate)+" — "+views.Date(d.D.EndDate)+" · "+modeLabel(d.D.Mode), headerActions(tone, label))
+		@ui.PageHeader(d.D.Bank+" · "+web.PercentBP(d.D.RateBP), web.Date(d.D.OpenDate)+" — "+web.Date(d.D.EndDate)+" · "+modeLabel(d.D.Mode), headerActions(tone, label))
 		@ui.Modal(ui.ModalProps{ID: "edit-deposit", Title: "Редагувати депозит"}) {
 			@DepositForm(d.Edit)
 		}
 		<div class="space-y-8">
 			@ui.Grid(4) {
-				@ui.StatCard(ui.StatCardProps{Title: "Тіло", Value: views.Money(d.S.Principal), Caption: "внесено " + views.Money(d.S.Contributed), Icon: "piggy-bank"})
-				@ui.StatCard(ui.StatCardProps{Title: "Нараховано", Value: views.Money(d.S.ToDate.Interest), Caption: "з дати відкриття, до податків", Icon: "percent"})
-				@ui.StatCard(ui.StatCardProps{Title: "Податок + збір", Value: views.Money(d.S.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "ПДФО " + views.Money(d.S.ToDate.Tax) + " · ВЗ " + views.Money(d.S.ToDate.Levy), Icon: "landmark"})
-				@ui.StatCard(ui.StatCardProps{Title: "Чистими", Value: views.Money(d.S.ToDate.Net()), Tone: ui.ToneSuccess, Caption: "за весь строк " + views.Money(d.S.Term.Net()), Icon: "banknote"})
+				@ui.StatCard(ui.StatCardProps{Title: "Тіло", Value: web.Money(d.S.Principal), Caption: "внесено " + web.Money(d.S.Contributed), Icon: "piggy-bank"})
+				@ui.StatCard(ui.StatCardProps{Title: "Нараховано", Value: web.Money(d.S.ToDate.Interest), Caption: "з дати відкриття, до податків", Icon: "percent"})
+				@ui.StatCard(ui.StatCardProps{Title: "Податок + збір", Value: web.Money(d.S.ToDate.Withheld()), Tone: ui.ToneDanger, Caption: "ПДФО " + web.Money(d.S.ToDate.Tax) + " · ВЗ " + web.Money(d.S.ToDate.Levy), Icon: "landmark"})
+				@ui.StatCard(ui.StatCardProps{Title: "Чистими", Value: web.Money(d.S.ToDate.Net()), Tone: ui.ToneSuccess, Caption: "за весь строк " + web.Money(d.S.Term.Net()), Icon: "banknote"})
 			}
 			<div class="grid gap-6 lg:grid-cols-3">
 				<section class="lg:col-span-2 space-y-3" aria-labelledby="statement">
@@ -201,12 +201,12 @@ templ Deposit(d DepositPageData) {
 					}
 					@ui.Card(ui.CardProps{Title: "Податки за весь строк"}) {
 						<dl class="space-y-2 text-sm">
-							<div class="flex justify-between"><dt class="text-text-muted">Проценти</dt><dd class="tabular-nums">{ views.Money(d.S.Term.Interest) }</dd></div>
-							<div class="flex justify-between"><dt class="text-text-muted">ПДФО { views.PercentBP(d.D.TaxBP) }</dt><dd class="tabular-nums text-danger">−{ views.Money(d.S.Term.Tax) }</dd></div>
-							<div class="flex justify-between"><dt class="text-text-muted">Військовий збір { views.PercentBP(d.D.LevyBP) }</dt><dd class="tabular-nums text-danger">−{ views.Money(d.S.Term.Levy) }</dd></div>
-							<div class="flex justify-between border-t pt-2 font-semibold"><dt>Чистими</dt><dd class="tabular-nums text-success">{ views.Money(d.S.Term.Net()) }</dd></div>
+							<div class="flex justify-between"><dt class="text-text-muted">Проценти</dt><dd class="tabular-nums">{ web.Money(d.S.Term.Interest) }</dd></div>
+							<div class="flex justify-between"><dt class="text-text-muted">ПДФО { web.PercentBP(d.D.TaxBP) }</dt><dd class="tabular-nums text-danger">−{ web.Money(d.S.Term.Tax) }</dd></div>
+							<div class="flex justify-between"><dt class="text-text-muted">Військовий збір { web.PercentBP(d.D.LevyBP) }</dt><dd class="tabular-nums text-danger">−{ web.Money(d.S.Term.Levy) }</dd></div>
+							<div class="flex justify-between border-t pt-2 font-semibold"><dt>Чистими</dt><dd class="tabular-nums text-success">{ web.Money(d.S.Term.Net()) }</dd></div>
 							if d.S.YieldOK {
-								<div class="flex justify-between text-xs text-text-muted"><dt>Ефективна чиста дохідність</dt><dd class="tabular-nums">{ views.Percent(d.S.Yield) }</dd></div>
+								<div class="flex justify-between text-xs text-text-muted"><dt>Ефективна чиста дохідність</dt><dd class="tabular-nums">{ web.Percent(d.S.Yield) }</dd></div>
 							}
 						</dl>
 					}
@@ -281,7 +281,7 @@ templ stmtTable(d DepositPageData, events []deposits.Event) {
 				{{ lines := eventLines(e) }}
 				for i, l := range lines {
 					<tr class="border-b last:border-0">
-						<td class="px-4 py-2 whitespace-nowrap tabular-nums text-text-muted">{ views.Date(e.Date) }</td>
+						<td class="px-4 py-2 whitespace-nowrap tabular-nums text-text-muted">{ web.Date(e.Date) }</td>
 						<td class="px-4 py-2">{ l.Name }</td>
 						<td class={ "px-4 py-2 text-right tabular-nums whitespace-nowrap", l.Tone }>
 							if l.Amount != 0 {
@@ -290,7 +290,7 @@ templ stmtTable(d DepositPageData, events []deposits.Event) {
 						</td>
 						<td class="px-4 py-2 text-right tabular-nums whitespace-nowrap text-text-muted">
 							if i == len(lines)-1 {
-								{ views.MoneyFull(e.Balance) }
+								{ web.MoneyFull(e.Balance) }
 							}
 						</td>
 						<td class="pr-2 py-1 text-right">
@@ -321,7 +321,7 @@ templ opsList(d DepositPageData) {
 		<ul class="divide-y text-sm">
 			for i, o := range d.D.Ops {
 				<li class="flex items-center justify-between gap-2 py-1.5">
-					<span class="tabular-nums text-text-muted">{ views.Date(o.Date) }</span>
+					<span class="tabular-nums text-text-muted">{ web.Date(o.Date) }</span>
 					<span class="flex-1 text-right tabular-nums">
 						{ signed(o.Amount) }
 						if i == 0 {
