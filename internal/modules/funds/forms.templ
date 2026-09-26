@@ -1,0 +1,190 @@
+package funds
+
+import (
+	"context"
+	"strconv"
+
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+	"finance/internal/modules/common/web"
+)
+
+// fundURL: a path of the fund's page, under the base path.
+func fundURL(ctx context.Context, fund Fund, suffix string) string {
+	return web.URL(ctx, fund.Path()+suffix)
+}
+
+// htmxForm is a form posted by htmx and swapped in place: on errors the
+// server returns it again (422) with the messages.
+templ htmxForm(id, action string) {
+	<form id={ id } method="post" action={ action } hx-post={ action } hx-target="this" hx-swap="outerHTML" class="space-y-4" novalidate>
+		{ children... }
+	</form>
+}
+
+templ formButtons(submit string) {
+	<div class="flex justify-end gap-2 pt-2">
+		@ui.ModalClose() {
+			@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+				Скасувати
+			}
+		}
+		@ui.Button(ui.ButtonProps{Type: "submit", IconLeft: "check"}) {
+			{ submit }
+		}
+	</div>
+}
+
+// DepositFormFields creates (depositID 0) or edits a deposit.
+templ DepositFormFields(fund Fund, depositID int64, view FormView[DepositForm]) {
+	{{ form, errors := view.Form, view.Errors }}
+	{{ action := fundURL(ctx, fund, "/deposits") }}
+	if depositID != 0 {
+		{{ action = fundURL(ctx, fund, "/deposits/"+strconv.FormatInt(depositID, 10)) }}
+	}
+	@htmxForm("fund-deposit-form", action) {
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "deposit-date", Label: "Дата", Error: errors[fieldDate], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-date", Name: fieldDate, Type: "date", Value: form.Date, HasError: errors.Has(fieldDate)})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "deposit-amount", Label: "Сума, ₴", Hint: "витрачена на сертифікати", Error: errors[fieldAmount], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "deposit-amount", Name: fieldAmount, Value: form.Amount, Placeholder: "1530", HasError: errors.Has(fieldAmount), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		@ui.FormField(ui.FormFieldProps{For: "deposit-price", Label: "Ціна 1 сертифіката, ₴", Hint: "Порожньо — ціна купівлі з сайту на цю дату. Для минулих дат, яких ще не збирали, — з кабінету Інжур.", Error: errors[fieldPrice]}) {
+			@ui.Input(ui.InputProps{ID: "deposit-price", Name: fieldPrice, Value: form.Price, Placeholder: "11,62", HasError: errors.Has(fieldPrice), Attrs: templ.Attributes{"inputmode": "decimal"}})
+		}
+		@ui.FormField(ui.FormFieldProps{For: "deposit-note", Label: "Нотатка", Error: errors[fieldNote]}) {
+			@ui.Input(ui.InputProps{ID: "deposit-note", Name: fieldNote, Value: form.Note, Placeholder: "необов'язково", HasError: errors.Has(fieldNote)})
+		}
+		@formButtons("Зберегти")
+	}
+}
+
+// DepositEditPage edits one deposit (GET /inzhur/{fund}/deposits/{id}).
+templ DepositEditPage(fund Fund, depositID int64, view FormView[DepositForm]) {
+	@layout.App("Поповнення", "inzhur") {
+		<div class="mb-2">
+			<a href={ web.URL(ctx, fund.Path()) } class="inline-flex items-center gap-1 text-sm text-text-muted hover:text-text">
+				@ui.Icon("arrow-left", "size-4")
+				{ fund.Name }
+			</a>
+		</div>
+		@ui.PageHeader("Поповнення "+fund.Name, "Зміна чи видалення одразу перераховує сертифікати, дивіденди й реінвест.", nil)
+		<div class="max-w-xl space-y-4">
+			@ui.Card(ui.CardProps{}) {
+				@DepositFormFields(fund, depositID, view)
+			}
+			@ui.Modal(ui.ModalProps{
+				ID:          "delete-fund-deposit",
+				Title:       "Видалити поповнення?",
+				Description: "Сертифікати, дивіденди й реінвест перерахуються без нього.",
+				Trigger:     ui.ButtonText(ui.ButtonProps{Variant: ui.ButtonGhost, IconLeft: "trash-2", Class: "text-danger"}, "Видалити поповнення"),
+			}) {
+				<form method="post" action={ fundURL(ctx, fund, "/deposits/"+strconv.FormatInt(depositID, 10)+"/delete") } class="flex justify-end gap-2 pt-2">
+					@ui.ModalClose() {
+						@ui.Button(ui.ButtonProps{Variant: ui.ButtonGhost}) {
+							Скасувати
+						}
+					}
+					@ui.Button(ui.ButtonProps{Type: "submit", Variant: ui.ButtonDanger}) {
+						Видалити
+					}
+				</form>
+			}
+		</div>
+	}
+}
+
+// PriceFormFields enters or corrects a day's price (shared by everyone).
+templ PriceFormFields(fund Fund, view FormView[PriceForm]) {
+	{{ form, errors := view.Form, view.Errors }}
+	@htmxForm("fund-price-form", fundURL(ctx, fund, "/prices")) {
+		@ui.FormField(ui.FormFieldProps{For: "price-date", Label: "Дата", Error: errors[fieldDate], Required: true}) {
+			@ui.Input(ui.InputProps{ID: "price-date", Name: fieldDate, Type: "date", Value: form.Date, HasError: errors.Has(fieldDate)})
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "price-nav", Label: "ВЧА на 1 сертифікат, ₴", Error: errors[fieldNAV], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "price-nav", Name: fieldNAV, Value: form.NAV, Placeholder: "11,6264", HasError: errors.Has(fieldNAV), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "price-buy", Label: "Ціна купівлі, ₴", Error: errors[fieldBuyPrice], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "price-buy", Name: fieldBuyPrice, Value: form.BuyPrice, Placeholder: "11,6555", HasError: errors.Has(fieldBuyPrice), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		@formButtons("Зберегти ціну")
+	}
+}
+
+// DividendFormFields enters or corrects a month's dividend (shared by everyone).
+templ DividendFormFields(fund Fund, view FormView[DividendForm]) {
+	{{ form, errors := view.Form, view.Errors }}
+	@htmxForm("fund-dividend-form", fundURL(ctx, fund, "/dividends")) {
+		@ui.FormField(ui.FormFieldProps{For: "dividend-period", Label: "Місяць", Hint: "за який нараховано (виплата — 10 числа наступного)", Error: errors[fieldPeriod], Required: true}) {
+			@ui.Input(ui.InputProps{ID: "dividend-period", Name: fieldPeriod, Type: "month", Value: form.Period, HasError: errors.Has(fieldPeriod)})
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "dividend-gross", Label: "До податків, ₴", Error: errors[fieldGross], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "dividend-gross", Name: fieldGross, Value: form.Gross, Placeholder: "0,0930", HasError: errors.Has(fieldGross), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "dividend-net", Label: "Після податків, ₴", Hint: "необов'язково", Error: errors[fieldNet]}) {
+				@ui.Input(ui.InputProps{ID: "dividend-net", Name: fieldNet, Value: form.Net, Placeholder: "0,0800", HasError: errors.Has(fieldNet), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		@formButtons("Зберегти дивіденд")
+	}
+}
+
+// ReconciliationPanel: the viewer's checks against the Inzhur cabinet (collapsed).
+templ ReconciliationPanel(page FundPage) {
+	<details class="group rounded-2xl border bg-surface" open?={ page.ReconciliationForm.Errors.Has(fieldCertificates) || page.ReconciliationForm.Errors.Has(fieldDate) || page.ReconciliationForm.Errors.Has(fieldCash) }>
+		<summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-5 py-4 font-semibold">
+			<span>Звірка з кабінетом Інжур</span>
+			@ui.Icon("chevron-down", "size-4 text-text-muted transition-transform group-open:rotate-180")
+		</summary>
+		<div class="space-y-4 px-5 pb-5">
+			<p class="text-xs text-text-muted">Якщо числа розійшлися з кабінетом — вкажіть фактичні. З цієї дати розрахунок продовжиться від них.</p>
+			if len(page.Reconciliations) > 0 {
+				<ul class="divide-y text-sm">
+					for _, reconciliation := range page.Reconciliations {
+						<li class="flex items-center justify-between gap-2 py-1.5">
+							<span class="tabular-nums text-text-muted">{ dates.Format(reconciliation.Date) }</span>
+							<span class="flex-1 text-right tabular-nums">
+								{ strconv.FormatInt(reconciliation.Certificates, 10) } серт.
+								if reconciliation.HasCash {
+									· { reconciliation.Cash.Format() }
+								}
+							</span>
+							<form method="post" action={ fundURL(ctx, page.Fund, "/reconciliations/"+strconv.FormatInt(reconciliation.ID, 10)+"/delete") }>
+								<button type="submit" class="grid place-items-center size-7 rounded-lg text-text-muted hover:bg-surface-2 hover:text-danger cursor-pointer" aria-label="Видалити звірку" title="Видалити">
+									@ui.Icon("x", "size-4")
+								</button>
+							</form>
+						</li>
+					}
+				</ul>
+			}
+			@ReconciliationFormFields(page.Fund, page.ReconciliationForm)
+		</div>
+	</details>
+}
+
+templ ReconciliationFormFields(fund Fund, view FormView[ReconciliationForm]) {
+	{{ form, errors := view.Form, view.Errors }}
+	@htmxForm("fund-reconciliation-form", fundURL(ctx, fund, "/reconciliations")) {
+		@ui.FormField(ui.FormFieldProps{For: "reconciliation-date", Label: "Дата", Error: errors[fieldDate], Required: true}) {
+			@ui.Input(ui.InputProps{ID: "reconciliation-date", Name: fieldDate, Type: "date", Value: form.Date, HasError: errors.Has(fieldDate)})
+		}
+		<div class="grid gap-4 sm:grid-cols-2">
+			@ui.FormField(ui.FormFieldProps{For: "reconciliation-certificates", Label: "Сертифікатів", Error: errors[fieldCertificates], Required: true}) {
+				@ui.Input(ui.InputProps{ID: "reconciliation-certificates", Name: fieldCertificates, Type: "number", Value: form.Certificates, HasError: errors.Has(fieldCertificates), Attrs: templ.Attributes{"min": "0", "step": "1", "inputmode": "numeric"}})
+			}
+			@ui.FormField(ui.FormFieldProps{For: "reconciliation-cash", Label: "Кеш на рахунку, ₴", Hint: "необов'язково", Error: errors[fieldCash]}) {
+				@ui.Input(ui.InputProps{ID: "reconciliation-cash", Name: fieldCash, Value: form.Cash, HasError: errors.Has(fieldCash), Attrs: templ.Attributes{"inputmode": "decimal"}})
+			}
+		</div>
+		@ui.Button(ui.ButtonProps{Type: "submit", Variant: ui.ButtonSecondary, FullWidth: true}) {
+			Зберегти звірку
+		}
+	}
+}

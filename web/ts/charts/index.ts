@@ -7,6 +7,9 @@ export interface ChartData {
   labels: string[];
   series: { name: string; values: number[] }[];
   unit?: string;
+  stacked?: boolean;
+  fitYAxis?: boolean;
+  step?: boolean;
 }
 
 type Kind = "bar" | "line" | "pie";
@@ -45,12 +48,14 @@ function buildOptions(kind: Kind, d: ChartData): echarts.EChartsCoreOption {
     legend: { top: 0, right: 0, icon: "roundRect", show: d.series.length > 1 },
     grid: { left: 8, right: 8, top: d.series.length > 1 ? 40 : 16, bottom: 8 },
     xAxis: { type: "category", data: d.labels, boundaryGap: kind === "bar" },
-    yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmt.format(v) } },
+    yAxis: { type: "value", scale: d.fitYAxis === true, axisLabel: { formatter: (v: number) => fmt.format(v) } },
     series: d.series.map((s) => ({
       type: kind,
       name: s.name,
       data: s.values,
-      smooth: kind === "line",
+      smooth: kind === "line" && d.step !== true,
+      step: kind === "line" && d.step === true ? "end" : undefined,
+      stack: d.stacked === true ? "total" : undefined,
       showSymbol: false,
       barMaxWidth: 28,
       itemStyle: kind === "bar" ? { borderRadius: [6, 6, 0, 0] } : undefined,

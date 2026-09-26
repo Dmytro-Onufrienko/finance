@@ -7,6 +7,14 @@ type ChartData struct {
 	Labels []string      `json:"labels"`
 	Series []ChartSeries `json:"series"`
 	Unit   string        `json:"unit,omitempty"`
+	// Stacked stacks bar series on top of each other.
+	Stacked bool `json:"stacked,omitempty"`
+	// FitYAxis starts the value axis near the data instead of at zero
+	// (a price moving between 11,5 and 11,7 ₴).
+	FitYAxis bool `json:"fitYAxis,omitempty"`
+	// Step draws lines as steps: values that jump (money deposited) rather
+	// than change gradually.
+	Step bool `json:"step,omitempty"`
 }
 
 type ChartSeries struct {

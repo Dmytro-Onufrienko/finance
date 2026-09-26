@@ -22,6 +22,7 @@ import (
 	"finance/internal/modules/common/web"
 	"finance/internal/modules/deposits"
 	"finance/internal/modules/devui"
+	"finance/internal/modules/funds"
 	"finance/internal/modules/overview"
 
 	"github.com/go-chi/chi/v5"
@@ -102,6 +103,7 @@ func New(d Deps) (http.Handler, error) {
 			overview.Register(r, deps)
 			bonds.Register(r, deps)
 			deposits.Register(r, deps)
+			funds.Register(r, deps)
 		})
 	})
 

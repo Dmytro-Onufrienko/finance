@@ -146,6 +146,11 @@ func (p PriceE4) InputValue() string {
 	return text
 }
 
+// FormatFull always shows four decimals: "0,0930 ₴" (dividends per certificate).
+func (p PriceE4) FormatFull() string {
+	return fmt.Sprintf("%d,%04d", p/10000, p%10000) + nonBreakingSpace + "₴"
+}
+
 // Hryvnias is a display-only value for charts.
 func (p PriceE4) Hryvnias() float64 { return float64(p) / 10000 }
 

@@ -59,8 +59,8 @@ func (r *Repository) FundByCode(ctx context.Context, code string) (Fund, error) 
 
 // Prices of a fund, oldest first.
 func (r *Repository) Prices(ctx context.Context, fundID int64) ([]Price, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT price_date, buy_price_e4, nav_e4, source FROM fund_prices
-		WHERE fund_id = ? ORDER BY price_date`, fundID)
+	rows, err := r.db.QueryContext(ctx, `SELECT p.price_date, p.buy_price_e4, p.nav_e4, p.source, coalesce(u.username, '')
+		FROM fund_prices p LEFT JOIN users u ON u.id = p.updated_by WHERE p.fund_id = ? ORDER BY p.price_date`, fundID)
 	if err != nil {
 		return nil, err
 	}
@@ -68,12 +68,23 @@ func (r *Repository) Prices(ctx context.Context, fundID int64) ([]Price, error) 
 	var prices []Price
 	for rows.Next() {
 		var p Price
-		if err := rows.Scan(&p.Date, &p.BuyPrice, &p.NAV, &p.Source); err != nil {
+		if err := rows.Scan(&p.Date, &p.BuyPrice, &p.NAV, &p.Source, &p.UpdatedBy); err != nil {
 			return nil, err
 		}
 		prices = append(prices, p)
 	}
 	return prices, rows.Err()
+}
+
+// PriceOn is the price of exactly that day.
+func (r *Repository) PriceOn(ctx context.Context, fundID int64, date string) (Price, error) {
+	var p Price
+	err := r.db.QueryRowContext(ctx, `SELECT price_date, buy_price_e4, nav_e4, source FROM fund_prices
+		WHERE fund_id = ? AND price_date = ?`, fundID, date).Scan(&p.Date, &p.BuyPrice, &p.NAV, &p.Source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
 }
 
 // LatestPrice is the newest price on or before the date.
@@ -116,8 +127,9 @@ func (r *Repository) SaveManualPrice(ctx context.Context, fundID, userID int64, 
 
 // Dividends of a fund, oldest first.
 func (r *Repository) Dividends(ctx context.Context, fundID int64) ([]Dividend, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT period, payout_date, gross_per_cert_e4, coalesce(net_per_cert_e4, 0), source, source_url
-		FROM fund_dividends WHERE fund_id = ? ORDER BY period`, fundID)
+	rows, err := r.db.QueryContext(ctx, `SELECT d.period, d.payout_date, d.gross_per_cert_e4, coalesce(d.net_per_cert_e4, 0),
+		d.source, d.source_url, coalesce(u.username, '')
+		FROM fund_dividends d LEFT JOIN users u ON u.id = d.updated_by WHERE d.fund_id = ? ORDER BY d.period`, fundID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +137,7 @@ func (r *Repository) Dividends(ctx context.Context, fundID int64) ([]Dividend, e
 	var dividends []Dividend
 	for rows.Next() {
 		var d Dividend
-		if err := rows.Scan(&d.Period, &d.PayoutDate, &d.GrossPerCertificate, &d.NetPerCertificate, &d.Source, &d.SourceURL); err != nil {
+		if err := rows.Scan(&d.Period, &d.PayoutDate, &d.GrossPerCertificate, &d.NetPerCertificate, &d.Source, &d.SourceURL, &d.UpdatedBy); err != nil {
 			return nil, err
 		}
 		dividends = append(dividends, d)
@@ -171,6 +183,146 @@ func (r *Repository) EarliestDepositDate(ctx context.Context, fundID int64) (str
 	var date sql.NullString
 	err := r.db.QueryRowContext(ctx, `SELECT min(deposit_date) FROM fund_deposits WHERE fund_id = ?`, fundID).Scan(&date)
 	return date.String, err
+}
+
+// --- a user's holding: deposits, settings, reconciliations ---
+//
+// Each user sees and changes only their own rows: every query below has
+// owner_id = ? (user_id for settings).
+
+// Deposits of the user in the fund, oldest first.
+func (r *Repository) Deposits(ctx context.Context, ownerID, fundID int64) ([]Deposit, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, deposit_date, amount, price_e4, price_source, note FROM fund_deposits
+		WHERE owner_id = ? AND fund_id = ? ORDER BY deposit_date, id`, ownerID, fundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	var deposits []Deposit
+	for rows.Next() {
+		var d Deposit
+		if err := rows.Scan(&d.ID, &d.Date, &d.Amount, &d.Price, &d.PriceSource, &d.Note); err != nil {
+			return nil, err
+		}
+		deposits = append(deposits, d)
+	}
+	return deposits, rows.Err()
+}
+
+func (r *Repository) GetDeposit(ctx context.Context, ownerID, fundID, id int64) (Deposit, error) {
+	var d Deposit
+	err := r.db.QueryRowContext(ctx, `SELECT id, deposit_date, amount, price_e4, price_source, note FROM fund_deposits
+		WHERE id = ? AND owner_id = ? AND fund_id = ?`, id, ownerID, fundID).
+		Scan(&d.ID, &d.Date, &d.Amount, &d.Price, &d.PriceSource, &d.Note)
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	return d, err
+}
+
+func (r *Repository) CreateDeposit(ctx context.Context, ownerID, fundID int64, deposit Deposit) (int64, error) {
+	result, err := r.db.ExecContext(ctx, `INSERT INTO fund_deposits(owner_id, fund_id, deposit_date, amount, price_e4, price_source, note)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, ownerID, fundID, deposit.Date, deposit.Amount, deposit.Price, deposit.PriceSource, deposit.Note)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+func (r *Repository) UpdateDeposit(ctx context.Context, ownerID, fundID int64, deposit Deposit) error {
+	result, err := r.db.ExecContext(ctx, `UPDATE fund_deposits SET deposit_date = ?, amount = ?, price_e4 = ?, price_source = ?, note = ?,
+		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND owner_id = ? AND fund_id = ?`,
+		deposit.Date, deposit.Amount, deposit.Price, deposit.PriceSource, deposit.Note, deposit.ID, ownerID, fundID)
+	return requireChanged(result, err)
+}
+
+func (r *Repository) DeleteDeposit(ctx context.Context, ownerID, fundID, id int64) error {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM fund_deposits WHERE id = ? AND owner_id = ? AND fund_id = ?`, id, ownerID, fundID)
+	return requireChanged(result, err)
+}
+
+// Settings of the user for the fund; defaults when never saved.
+func (r *Repository) Settings(ctx context.Context, userID, fundID int64) (Settings, error) {
+	var settings Settings
+	err := r.db.QueryRowContext(ctx, `SELECT auto_reinvest FROM user_fund_settings WHERE user_id = ? AND fund_id = ?`, userID, fundID).
+		Scan(&settings.AutoReinvest)
+	if errors.Is(err, sql.ErrNoRows) {
+		return settings, nil
+	}
+	return settings, err
+}
+
+func (r *Repository) SaveSettings(ctx context.Context, userID, fundID int64, settings Settings) error {
+	_, err := r.db.ExecContext(ctx, `INSERT INTO user_fund_settings(user_id, fund_id, auto_reinvest) VALUES (?, ?, ?)
+		ON CONFLICT (user_id, fund_id) DO UPDATE SET auto_reinvest = excluded.auto_reinvest,
+			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`, userID, fundID, settings.AutoReinvest)
+	return err
+}
+
+// Reconciliations of the user in the fund, oldest first.
+func (r *Repository) Reconciliations(ctx context.Context, ownerID, fundID int64) ([]Reconciliation, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, reconciled_on, certificates, coalesce(cash, 0), cash IS NOT NULL, note
+		FROM fund_reconciliations WHERE owner_id = ? AND fund_id = ? ORDER BY reconciled_on, id`, ownerID, fundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	var reconciliations []Reconciliation
+	for rows.Next() {
+		var rc Reconciliation
+		if err := rows.Scan(&rc.ID, &rc.Date, &rc.Certificates, &rc.Cash, &rc.HasCash, &rc.Note); err != nil {
+			return nil, err
+		}
+		reconciliations = append(reconciliations, rc)
+	}
+	return reconciliations, rows.Err()
+}
+
+func (r *Repository) CreateReconciliation(ctx context.Context, ownerID, fundID int64, reconciliation Reconciliation) error {
+	var cash any
+	if reconciliation.HasCash {
+		cash = reconciliation.Cash
+	}
+	_, err := r.db.ExecContext(ctx, `INSERT INTO fund_reconciliations(owner_id, fund_id, reconciled_on, certificates, cash, note)
+		VALUES (?, ?, ?, ?, ?, ?)`, ownerID, fundID, reconciliation.Date, reconciliation.Certificates, cash, reconciliation.Note)
+	return err
+}
+
+func (r *Repository) DeleteReconciliation(ctx context.Context, ownerID, fundID, id int64) error {
+	result, err := r.db.ExecContext(ctx, `DELETE FROM fund_reconciliations WHERE id = ? AND owner_id = ? AND fund_id = ?`, id, ownerID, fundID)
+	return requireChanged(result, err)
+}
+
+// Holding loads everything the engine needs for one user.
+func (r *Repository) Holding(ctx context.Context, userID int64, fund Fund, prices []Price, dividends []Dividend) (Holding, error) {
+	holding := Holding{Fund: fund, Prices: prices, Dividends: dividends}
+	var err error
+	if holding.Deposits, err = r.Deposits(ctx, userID, fund.ID); err != nil {
+		return holding, err
+	}
+	if holding.Reconciliations, err = r.Reconciliations(ctx, userID, fund.ID); err != nil {
+		return holding, err
+	}
+	holding.Settings, err = r.Settings(ctx, userID, fund.ID)
+	return holding, err
+}
+
+// GroupMembers are the users of a group, the viewer's included.
+func (r *Repository) GroupMembers(ctx context.Context, groupID int64) ([]Member, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT id, username FROM users WHERE group_id = ? ORDER BY id`, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // read-only
+	var members []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.ID, &m.Username); err != nil {
+			return nil, err
+		}
+		members = append(members, m)
+	}
+	return members, rows.Err()
 }
 
 // --- fetch runs ---
@@ -237,6 +389,15 @@ func (r *Repository) LastRun(ctx context.Context, fundID int64, kind FetchKind) 
 const timestampLayout = "2006-01-02T15:04:05.000Z"
 
 func timestamp(t time.Time) string { return t.UTC().Format(timestampLayout) }
+
+// requireChanged turns "no row matched" (missing or someone else's) into ErrNotFound.
+func requireChanged(result sql.Result, err error) error {
+	changed, err := rowsChanged(result, err)
+	if err == nil && !changed {
+		return ErrNotFound
+	}
+	return err
+}
 
 func rowsChanged(result sql.Result, err error) (bool, error) {
 	if err != nil {

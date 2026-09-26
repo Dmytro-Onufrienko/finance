@@ -1,0 +1,409 @@
+package funds
+
+import (
+	"strconv"
+	"strings"
+
+	"finance/internal/modules/common/dates"
+	"finance/internal/modules/common/money"
+	"finance/internal/modules/common/ui"
+	"finance/internal/modules/common/ui/layout"
+)
+
+const (
+	depositModalID  = "fund-deposit"
+	priceModalID    = "fund-price"
+	dividendModalID = "fund-dividend"
+)
+
+// FundPageView is the fund tab (GET /inzhur, /inzhur/{fund}).
+templ FundPageView(page FundPage) {
+	{{ summary := page.Summary }}
+	@layout.App(page.Fund.Name, "inzhur") {
+		@ui.PageHeader(page.Fund.Name, fundSubtitle(page), addDepositButton())
+		@ui.Modal(ui.ModalProps{ID: depositModalID, Title: "Поповнення " + page.Fund.Name, Description: "Сума, витрачена на сертифікати. Сертифікати купуються цілі, решта лишається на рахунку."}) {
+			@DepositFormFields(page.Fund, 0, page.DepositForm)
+		}
+		@ui.Modal(ui.ModalProps{ID: priceModalID, Title: "Ціна сертифіката", Description: "Введена вручну ціна має пріоритет: збирач її не перезапише."}) {
+			@PriceFormFields(page.Fund, page.PriceForm)
+		}
+		@ui.Modal(ui.ModalProps{ID: dividendModalID, Title: "Дивіденд за місяць", Description: "На 1 сертифікат, як у пості Інжур. Введене вручну має пріоритет."}) {
+			@DividendFormFields(page.Fund, page.DividendForm)
+		}
+		<div class="space-y-8">
+			@dataStatus(page)
+			if summary.Invested == 0 {
+				@ui.EmptyState(ui.EmptyStateProps{
+					Icon:        "building-2",
+					Title:       "Додайте перше поповнення",
+					Description: "Лише дата й сума — ціну, дивіденди й реінвест застосунок збирає і рахує сам.",
+					Action:      addDepositButton(),
+				})
+				if price := page.LatestPrice; price != nil {
+					<p class="text-center text-sm text-text-muted tabular-nums">
+						ВЧА { price.NAV.Format() } · купівля { price.BuyPrice.Format() } на { dates.Format(price.Date) } · { sourceLabel(price.Source, price.UpdatedBy) }
+					</p>
+				}
+			} else {
+				@summaryCards(summary)
+				@detailsRow(page)
+				@charts(page)
+			}
+			<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+				<div class="lg:col-span-2 space-y-6">
+					@depositsPanel(page)
+					if len(summary.Dividends) > 0 {
+						@dividendsTable(page)
+					}
+				</div>
+				<aside class="space-y-6">
+					@settingsCard(page)
+					@manualEntryCard()
+					@ReconciliationPanel(page)
+				</aside>
+			</div>
+		</div>
+	}
+}
+
+func fundSubtitle(page FundPage) string {
+	if !page.IsGroupView() {
+		return "Мої сертифікати · " + page.Fund.Provider
+	}
+	names := make([]string, len(page.Members))
+	for i, member := range page.Members {
+		names[i] = member.Username
+	}
+	return "Група «" + page.GroupName + "» разом: " + strings.Join(names, ", ") + " · поповнення кожен бачить лише свої"
+}
+
+templ addDepositButton() {
+	@ui.ModalTrigger(depositModalID) {
+		@ui.Button(ui.ButtonProps{IconLeft: "plus"}) {
+			Додати поповнення
+		}
+	}
+}
+
+// dataStatus: what's wrong with the collected data, with a way to fix it by hand.
+templ dataStatus(page FundPage) {
+	if run := page.SuspiciousPrice; run != nil {
+		@ui.Alert(ui.AlertWarning, "Підозріла зміна ціни — підтвердіть") {
+			<div class="space-y-2">
+				<p>{ run.Message }. Ціну не збережено, доки хтось її не підтвердить або не введе правильну.</p>
+				<div class="flex flex-wrap gap-2">
+					<form method="post" action={ fundURL(ctx, page.Fund, "/prices/confirm") } hx-post={ fundURL(ctx, page.Fund, "/prices/confirm") }>
+						<input type="hidden" name={ fieldRunID } value={ strconv.FormatInt(run.ID, 10) }/>
+						@ui.Button(ui.ButtonProps{Type: "submit", Size: ui.SizeSm, IconLeft: "check"}) {
+							Підтвердити { run.Suspicious.NAV.Format() }
+						}
+					</form>
+					@manualPriceButton()
+				</div>
+			</div>
+		}
+	}
+	if page.PriceIssue != "" {
+		@ui.Alert(ui.AlertWarning, "") {
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<span>{ page.PriceIssue }</span>
+				@manualPriceButton()
+			</div>
+		}
+	}
+	if missing := page.Summary.MissingDividends; len(missing) > 0 {
+		@ui.Alert(ui.AlertWarning, "") {
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<span>Дивіденд за { periodList(missing) } ще не знайдено — ці місяці не пораховані.</span>
+				@manualDividendButton()
+			</div>
+		}
+	}
+	if approximated := page.Summary.ReinvestApproximated; len(approximated) > 0 {
+		@ui.Alert(ui.AlertInfo, "") {
+			Реінвест за { periodList(approximated) } пораховано за приблизною ціною (ВЧА на ту дату ще не збирали). Точні числа — звіркою з кабінетом Інжур.
+		}
+	}
+}
+
+templ manualPriceButton() {
+	@ui.ModalTrigger(priceModalID) {
+		@ui.Button(ui.ButtonProps{Variant: ui.ButtonSecondary, Size: ui.SizeSm, IconLeft: "pencil"}) {
+			Ввести ціну
+		}
+	}
+}
+
+templ manualDividendButton() {
+	@ui.ModalTrigger(dividendModalID) {
+		@ui.Button(ui.ButtonProps{Variant: ui.ButtonSecondary, Size: ui.SizeSm, IconLeft: "pencil"}) {
+			Ввести дивіденд
+		}
+	}
+}
+
+templ summaryCards(summary Summary) {
+	@ui.Grid(4) {
+		@ui.StatCard(ui.StatCardProps{Title: "Вкладено", Value: summary.Invested.FormatRounded(), Caption: "сума поповнень", Icon: "wallet"})
+		@ui.StatCard(ui.StatCardProps{Title: "Поточна вартість", Value: summary.Value.FormatRounded(), Caption: valuationCaption(summary.Valuation), Icon: "building-2"})
+		@ui.StatCard(ui.StatCardProps{
+			Title: "Прибуток", Value: summary.Profit.FormatSigned(), Tone: profitTone(summary.Profit),
+			Trend: signedRatio(summary.ProfitRatio()), TrendUp: summary.Profit >= 0,
+			Caption: "дивіденди " + summary.DividendsNet.FormatRounded() + " · ціна " + summary.PriceGain.FormatSigned(), Icon: "trending-up",
+		})
+		@ui.StatCard(ui.StatCardProps{Title: "Дивіденди всього", Value: summary.DividendsNet.FormatRounded(), Tone: ui.ToneSuccess, Caption: dividendsCaption(summary), Icon: "banknote"})
+	}
+}
+
+func valuationCaption(valuation *Valuation) string {
+	switch {
+	case valuation == nil:
+		return "ціни ще немає"
+	case valuation.IsNAV:
+		return "за ВЧА " + valuation.Price.Format() + " на " + dates.Format(valuation.Date)
+	}
+	return "за ціною поповнення " + valuation.Price.Format()
+}
+
+func dividendsCaption(summary Summary) string {
+	reinvested := summary.DividendsNet - summary.PaidToCard
+	return "після податку · реінвест " + reinvested.FormatRounded() + " · на картку " + summary.PaidToCard.FormatRounded()
+}
+
+func profitTone(profit money.Kopecks) ui.Tone {
+	if profit < 0 {
+		return ui.ToneDanger
+	}
+	return ui.ToneSuccess
+}
+
+func signedRatio(ratio float64) string {
+	if ratio > 0 {
+		return "+" + money.FormatRatio(ratio)
+	}
+	return money.FormatRatio(ratio)
+}
+
+// detailsRow: certificates, cash, price, average price, yield, next dividend.
+templ detailsRow(page FundPage) {
+	{{ summary := page.Summary }}
+	<dl class="grid gap-4 rounded-2xl border bg-surface p-5 text-sm sm:grid-cols-3 lg:grid-cols-6">
+		@detail("Сертифікатів") {
+			{ strconv.FormatInt(summary.Certificates, 10) }
+		}
+		@detail("Кеш на рахунку") {
+			{ summary.Cash.Format() }
+		}
+		@detail("Поточна ціна (ВЧА)") {
+			if price := page.LatestPrice; price != nil {
+				{ price.NAV.Format() }
+				<span class="block text-xs font-normal text-text-muted">
+					{ dates.Format(price.Date) } · { sourceLabel(price.Source, price.UpdatedBy) }
+				</span>
+			} else {
+				—
+			}
+		}
+		@detail("Середня ціна купівлі") {
+			if summary.AverageBuyPrice > 0 {
+				{ summary.AverageBuyPrice.Format() }
+			} else {
+				—
+			}
+		}
+		@detail("Дохідність, річних") {
+			if summary.HasYield {
+				{ money.FormatRatio(summary.Yield) }
+			} else {
+				—
+			}
+		}
+		@detail("Наступний дивіденд") {
+			if next := summary.NextDividend; next != nil {
+				if next.IsEstimate {
+					~
+				}
+				{ next.Net.Format() }
+				<span class="block text-xs font-normal text-text-muted">{ dates.Format(next.PayoutDate) } · за { periodLabel(next.Period) }</span>
+			} else {
+				—
+			}
+		}
+	</dl>
+}
+
+templ detail(title string) {
+	<div>
+		<dt class="text-text-muted">{ title }</dt>
+		<dd class="font-semibold tabular-nums">
+			{ children... }
+		</dd>
+	</div>
+}
+
+func sourceLabel(source Source, updatedBy string) string {
+	if source == SourceManual {
+		if updatedBy != "" {
+			return "вручну · " + updatedBy
+		}
+		return "вручну"
+	}
+	return "з сайту"
+}
+
+templ charts(page FundPage) {
+	if page.ValueChart != nil || page.DividendChart != nil || page.PriceChart != nil {
+		<div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+			if page.ValueChart != nil {
+				@ui.Card(ui.CardProps{Title: "Вартість і вкладено", Description: "Сертифікати за ВЧА + кеш на рахунку"}) {
+					@ui.Chart("fund-value-chart", "line", *page.ValueChart)
+				}
+			}
+			if page.DividendChart != nil {
+				@ui.Card(ui.CardProps{Title: "Дивіденди по місяцях", Description: "Після податку"}) {
+					@ui.Chart("fund-dividend-chart", "bar", *page.DividendChart)
+				}
+			}
+			if page.PriceChart != nil {
+				@ui.Card(ui.CardProps{Title: "Ціна сертифіката"}) {
+					@ui.Chart("fund-price-chart", "line", *page.PriceChart)
+				}
+			}
+		</div>
+	}
+}
+
+// depositsPanel: the viewer's own deposits.
+templ depositsPanel(page FundPage) {
+	@ui.Card(ui.CardProps{Title: depositsTitle(page)}) {
+		if len(page.Deposits) == 0 {
+			<p class="text-sm text-text-muted">Поповнень ще немає.</p>
+		} else {
+			@ui.Table() {
+				@ui.THead() {
+					@ui.TR() {
+						@ui.TH(false) {
+							Дата
+						}
+						@ui.TH(true) {
+							Сума
+						}
+						@ui.TH(true) {
+							Ціна
+						}
+						@ui.TH(true) {
+							Сертифікатів
+						}
+						<th class="w-10"><span class="sr-only">Дії</span></th>
+					}
+				}
+				@ui.TBody() {
+					for _, row := range page.Deposits {
+						<tr class="border-b last:border-0">
+							<td class="px-4 py-2 whitespace-nowrap tabular-nums">
+								{ dates.Format(row.Deposit.Date) }
+								if row.Deposit.Note != "" {
+									<span class="block text-xs text-text-muted">{ row.Deposit.Note }</span>
+								}
+							</td>
+							<td class="px-4 py-2 text-right tabular-nums whitespace-nowrap">{ row.Deposit.Amount.Format() }</td>
+							<td class="px-4 py-2 text-right tabular-nums whitespace-nowrap">
+								{ row.Deposit.Price.Format() }
+								<span class="block text-xs text-text-muted">{ sourceLabel(row.Deposit.PriceSource, "") }</span>
+							</td>
+							<td class="px-4 py-2 text-right tabular-nums">{ strconv.FormatInt(row.Certificates, 10) }</td>
+							<td class="pr-2 py-1 text-right">
+								<a href={ fundURL(ctx, page.Fund, "/deposits/"+strconv.FormatInt(row.Deposit.ID, 10)) } class="inline-grid place-items-center size-7 rounded-lg text-text-muted hover:bg-surface-2 hover:text-text" aria-label="Редагувати поповнення" title="Редагувати">
+									@ui.Icon("pencil", "size-4")
+								</a>
+							</td>
+						</tr>
+					}
+				}
+			}
+		}
+	}
+}
+
+func depositsTitle(page FundPage) string {
+	if page.IsGroupView() {
+		return "Мої поповнення"
+	}
+	return "Поповнення"
+}
+
+templ dividendsTable(page FundPage) {
+	@ui.Card(ui.CardProps{Title: "Історія дивідендів", Description: "Сертифікати — на останній робочий день місяця; податок 14% з кожної виплати."}) {
+		@ui.Table() {
+			@ui.THead() {
+				@ui.TR() {
+					@ui.TH(false) {
+						Місяць
+					}
+					@ui.TH(true) {
+						На 1 серт.
+					}
+					@ui.TH(true) {
+						Сертифікатів
+					}
+					@ui.TH(true) {
+						Чистими
+					}
+					@ui.TH(false) {
+						Куди
+					}
+					@ui.TH(false) {
+						Джерело
+					}
+				}
+			}
+			@ui.TBody() {
+				for _, row := range page.Summary.Dividends {
+					<tr class="border-b last:border-0">
+						<td class="px-4 py-2 whitespace-nowrap">
+							{ periodLabel(row.Dividend.Period) }
+							<span class="block text-xs text-text-muted tabular-nums">{ dates.Format(row.Dividend.PayoutDate) }</span>
+						</td>
+						<td class="px-4 py-2 text-right tabular-nums">{ row.Dividend.GrossPerCertificate.FormatFull() }</td>
+						<td class="px-4 py-2 text-right tabular-nums">{ strconv.FormatInt(row.Certificates, 10) }</td>
+						<td class="px-4 py-2 text-right tabular-nums text-success whitespace-nowrap">{ row.Net.Format() }</td>
+						<td class="px-4 py-2 text-xs">
+							if row.Reinvested > 0 {
+								<span class="block">реінвест { row.Reinvested.Format() }</span>
+							}
+							if row.PaidToCard > 0 {
+								<span class="block">на картку { row.PaidToCard.Format() }</span>
+							}
+						</td>
+						<td class="px-4 py-2 text-xs">
+							if row.Dividend.Source == SourceAuto && row.Dividend.SourceURL != "" {
+								<a href={ templ.SafeURL(row.Dividend.SourceURL) } target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">пост</a>
+							} else {
+								{ sourceLabel(row.Dividend.Source, row.Dividend.UpdatedBy) }
+							}
+						</td>
+					</tr>
+				}
+			}
+		}
+	}
+}
+
+// settingsCard: the viewer's own auto-reinvest switch, saved on change.
+templ settingsCard(page FundPage) {
+	@ui.Card(ui.CardProps{Title: "Налаштування"}) {
+		<form method="post" action={ fundURL(ctx, page.Fund, "/settings") } hx-post={ fundURL(ctx, page.Fund, "/settings") } hx-trigger="change" class="space-y-2">
+			@ui.Checkbox(ui.CheckboxProps{ID: "fund-auto-reinvest", Name: fieldAutoReinvest, Value: "1", Label: "Авто-реінвест дивідендів", Checked: page.Settings.AutoReinvest})
+			<p class="text-xs text-text-muted">Як у кабінеті Інжур: дивіденди купують сертифікати за ВЧА (−0,25% до ціни купівлі), решта лишається на рахунку. Вимкнено — дивіденди йдуть на картку.</p>
+		</form>
+	}
+}
+
+templ manualEntryCard() {
+	@ui.Card(ui.CardProps{Title: "Ручне введення", Description: "Якщо ціну чи дивіденд не вдалося зібрати або їх треба виправити."}) {
+		<div class="flex flex-wrap gap-2">
+			@manualPriceButton()
+			@manualDividendButton()
+		</div>
+	}
+}

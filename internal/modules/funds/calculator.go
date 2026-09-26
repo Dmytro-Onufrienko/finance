@@ -98,10 +98,13 @@ type Calculation struct {
 	Profit       money.Kopecks // value + paid to the card − invested
 	PriceGain    money.Kopecks // profit − dividends: what the price change earned
 	// Average price of all certificates bought (deposits and reinvestment).
-	AverageBuyPrice money.PriceE4
-	Yield           float64 // XIRR, annual
-	HasYield        bool
-	NextDividend    *ExpectedDividend
+	AverageBuyPrice    money.PriceE4
+	BoughtCertificates int64
+	Yield              float64 // XIRR, annual
+	HasYield           bool
+	// Money in (−) and out (+) for XIRR, the value today last.
+	Cashflows    []finmath.Flow
+	NextDividend *ExpectedDividend
 	// Months held on the record date whose dividend is due but unknown.
 	MissingDividends []string
 	// Months reinvested at an approximate price: no ВЧА within maxPriceAge
@@ -221,7 +224,7 @@ func Calculate(holding Holding, today string) Calculation {
 		last := &calculation.Events[len(calculation.Events)-1]
 		last.CertificatesAfter, last.CashAfter, last.InvestedAfter = certificates, cash, calculation.Invested
 	}
-	calculation.Certificates, calculation.Cash = certificates, cash
+	calculation.Certificates, calculation.Cash, calculation.BoughtCertificates = certificates, cash, boughtCertificates
 	if boughtCertificates > 0 {
 		calculation.AverageBuyPrice = money.PriceE4(divideHalfUp(boughtCostE4, boughtCertificates))
 	}
@@ -236,6 +239,7 @@ func Calculate(holding Holding, today string) Calculation {
 		flows = append(flows, finmath.Flow{Date: today, Amount: calculation.Value.Hryvnias()})
 		calculation.Yield, calculation.HasYield = finmath.XIRR(flows)
 	}
+	calculation.Cashflows = flows
 	if holding.Fund.HasDividends {
 		calculation.MissingDividends = missingDividends(holding.Dividends, certificatesOnRecord, holding.Fund.DividendDay, today)
 		calculation.NextDividend = nextDividend(holding, certificatesOnRecord, certificates, today)

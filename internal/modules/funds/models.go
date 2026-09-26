@@ -39,10 +39,11 @@ type Fund struct {
 
 // Price of one certificate on a day.
 type Price struct {
-	Date     string
-	BuyPrice money.PriceE4 // what a purchase costs
-	NAV      money.PriceE4 // ВЧА: valuation and reinvestment price
-	Source   Source
+	Date      string
+	BuyPrice  money.PriceE4 // what a purchase costs
+	NAV       money.PriceE4 // ВЧА: valuation and reinvestment price
+	Source    Source
+	UpdatedBy string // who entered or confirmed a manual price
 }
 
 // Dividend per certificate for a month.
@@ -53,6 +54,7 @@ type Dividend struct {
 	NetPerCertificate   money.PriceE4 // 0 = not published
 	Source              Source
 	SourceURL           string
+	UpdatedBy           string // who entered a manual value
 }
 
 // Deposit is money spent on certificates on a date, at that date's price.
@@ -73,6 +75,13 @@ type Reconciliation struct {
 	Cash         money.Kopecks
 	HasCash      bool // false = cash wasn't checked, keep the calculated one
 	Note         string
+}
+
+// Member is a user whose holding is shown: the viewer, or each member of
+// the viewer's group in the group view.
+type Member struct {
+	ID       int64
+	Username string
 }
 
 // Settings of one user for one fund.

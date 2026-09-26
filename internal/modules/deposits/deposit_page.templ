@@ -38,7 +38,7 @@ templ DepositPageView(page DepositPage) {
 				@ui.StatCard(ui.StatCardProps{Title: "Податок + збір", Value: calculation.InterestSoFar.Withheld().Format(), Tone: ui.ToneDanger, Caption: "ПДФО " + calculation.InterestSoFar.IncomeTax.Format() + " · ВЗ " + calculation.InterestSoFar.MilitaryLevy.Format(), Icon: "landmark"})
 				@ui.StatCard(ui.StatCardProps{Title: "Чистими", Value: calculation.InterestSoFar.Net().Format(), Tone: ui.ToneSuccess, Caption: "за весь строк " + calculation.InterestFullTerm.Net().Format(), Icon: "banknote"})
 			}
-			<div class="grid gap-6 lg:grid-cols-3">
+			<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 				<section class="lg:col-span-2 space-y-3" aria-labelledby="statement">
 					<div class="flex items-end justify-between">
 						<h2 id="statement" class="text-lg font-semibold">Операції</h2>
