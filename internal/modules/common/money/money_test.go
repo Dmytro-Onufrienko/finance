@@ -54,3 +54,23 @@ func TestPercent(t *testing.T) {
 		t.Fatal("percent rounding")
 	}
 }
+
+func TestPriceE4(t *testing.T) {
+	for input, want := range map[string]PriceE4{
+		"11,5866": 115866, "11.62": 116200, "від 11,66 ₴": 116600, "11": 110000, "0,0930": 930,
+	} {
+		if got, err := ParsePriceE4(input); err != nil || got != want {
+			t.Errorf("%q → %d, %v; want %d", input, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "11,58661", "-1", "abc"} {
+		if _, err := ParsePriceE4(bad); err == nil {
+			t.Errorf("%q: expected error", bad)
+		}
+	}
+	for price, want := range map[PriceE4]string{115866: "11,5866", 116200: "11,62", 116000: "11,60", 930: "0,093", 116555: "11,6555", 116550: "11,655"} {
+		if got := price.InputValue(); got != want {
+			t.Errorf("%d → %q, want %q", price, got, want)
+		}
+	}
+}

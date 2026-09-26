@@ -1,6 +1,7 @@
-// Package money holds the two numeric types every asset module uses:
-// Kopecks for amounts and BasisPoints for rates. Money is never a float —
-// floats appear only in display-only chart values and yields (ratios).
+// Package money holds the numeric types the asset modules use: Kopecks for
+// amounts, BasisPoints for rates and PriceE4 for fund certificate prices.
+// Money is never a float — floats appear only in display-only chart values
+// and yields (ratios).
 package money
 
 import (
@@ -16,6 +17,10 @@ type Kopecks int64
 
 // BasisPoints is a rate: 100 = 1%, 1600 = 16%.
 type BasisPoints int64
+
+// PriceE4 is a price in 1/10000 ₴: fund certificates are priced to four
+// decimals (11,5866 ₴ → 115866). 1 kopeck = 100.
+type PriceE4 int64
 
 const nonBreakingSpace = " " // keeps "12 937 ₴" on one line
 
@@ -98,13 +103,13 @@ var ErrInvalidAmount = errors.New("invalid amount")
 // Parse reads user input like "1 030,50", "1030.5" or "1030 ₴" exactly (no
 // float). Negative numbers and more than two decimals are rejected.
 func Parse(input string) (Kopecks, error) {
-	hundredths, err := parseHundredths(input)
+	hundredths, err := parseDecimal(input, 2)
 	return Kopecks(hundredths), err
 }
 
 // ParseBasisPoints reads a percentage like "16" or "15,5" (at most 100%).
 func ParseBasisPoints(input string) (BasisPoints, error) {
-	hundredths, err := parseHundredths(input)
+	hundredths, err := parseDecimal(input, 2)
 	if err != nil || hundredths > 10000 {
 		return 0, ErrInvalidAmount
 	}
@@ -122,17 +127,40 @@ func FormatRatio(ratio float64) string {
 	return strings.Replace(strconv.FormatFloat(ratio*100, 'f', 2, 64), ".", ",", 1) + "%"
 }
 
-// parseHundredths: "1 030,50" → 103050.
-func parseHundredths(input string) (int64, error) {
+// ParsePriceE4 reads a certificate price like "11,5866", "11.62" or
+// "від 11,66 ₴" (up to four decimals).
+func ParsePriceE4(input string) (PriceE4, error) {
+	value, err := parseDecimal(strings.TrimPrefix(strings.TrimSpace(input), "від"), 4)
+	return PriceE4(value), err
+}
+
+// Format: "11,5866 ₴"; at least two decimals ("11,60 ₴").
+func (p PriceE4) Format() string { return p.InputValue() + nonBreakingSpace + "₴" }
+
+// InputValue formats for a form field: "11,5866", "11,62".
+func (p PriceE4) InputValue() string {
+	text := fmt.Sprintf("%d,%04d", p/10000, p%10000)
+	for strings.HasSuffix(text, "0") && len(text)-strings.Index(text, ",") > 3 {
+		text = text[:len(text)-1]
+	}
+	return text
+}
+
+// Hryvnias is a display-only value for charts.
+func (p PriceE4) Hryvnias() float64 { return float64(p) / 10000 }
+
+// parseDecimal reads a non-negative decimal with at most `places` decimals
+// into an integer of 10^-places units: ("1 030,50", 2) → 103050.
+func parseDecimal(input string, places int) (int64, error) {
 	cleaned := strings.NewReplacer(" ", "", nonBreakingSpace, "", " ", "", "₴", "", ",", ".").Replace(strings.TrimSpace(input))
 	whole, fraction, hasFraction := strings.Cut(cleaned, ".")
-	if (whole == "" && !hasFraction) || strings.HasPrefix(cleaned, "-") || strings.HasPrefix(cleaned, "+") || len(fraction) > 2 {
+	if (whole == "" && !hasFraction) || strings.HasPrefix(cleaned, "-") || strings.HasPrefix(cleaned, "+") || len(fraction) > places {
 		return 0, ErrInvalidAmount
 	}
 	if whole == "" {
 		whole = "0"
 	}
-	fraction += strings.Repeat("0", 2-len(fraction))
+	fraction += strings.Repeat("0", places-len(fraction))
 	for _, r := range whole + fraction {
 		if r < '0' || r > '9' {
 			return 0, ErrInvalidAmount
