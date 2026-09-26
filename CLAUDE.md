@@ -10,11 +10,11 @@ Node.js — тільки для збірки (typescript, esbuild, echarts). У 
 
 ## Архітектура
 
-Один Go-процес: HTTP-сервер (SSR на templ + htmx), SQLite у WAL-режимі, фонові горутини (прибирання сесій щогодини, щоденний бекап). Жодних мікросервісів, черг, Redis, Postgres, ORM.
+Один Go-процес: HTTP-сервер (SSR на templ + htmx), SQLite у WAL-режимі, фонові горутини (прибирання сесій щогодини, щоденний бекап, синхронізація НБУ, збір даних фондів Інжур о 10:15). Жодних мікросервісів, черг, Redis, Postgres, ORM.
 
 Потік запиту: `RequestID → realIP → logRequests → recover → securityHeaders → limitBody → mountBase(APP_BASE_PATH) → chi` → `web.Env` у context → `CrossOriginProtection` → `security.LoadUser` → `RequireAuth`/`RedirectIfAuthed` → хендлер → `templ`.
 
-Бінарник: `server` (сервер), `server healthcheck`, `server create-user --username X`, `server backup-now`.
+Бінарник: `server` (сервер), `server healthcheck`, `server create-user --username X`, `server backup-now`, `server fetch-inzhur --kind=price|dividend|backfill`.
 
 ## Структура
 
@@ -35,11 +35,11 @@ internal/modules/       фічі; модуль = один Go-пакет з од�
   <module>/service.go      моделі сторінок (XxxPage) і їх збирання
   <module>/router.go       Register(router, deps) + хендлери
   <module>/*_page.templ    сторінки; інші .templ — компоненти модуля
-  bonds/  deposits/  overview/  auth/ (логін)  devui/ (/dev/ui)
+  bonds/  deposits/  funds/ (Інжур)  overview/  auth/ (логін)  devui/ (/dev/ui)
   common/              спільне для модулів:
     app/     Deps{DB, Log, Config}: Now/Today, Render, Redirect, ServerError
     access/  Viewer (хто дивиться) + Scope «Мій/група» (cookie, POST /scope)
-    money/   Kopecks, BasisPoints: парсинг, форматування, округлення
+    money/   Kopecks, BasisPoints, PriceE4: парсинг, форматування, округлення
     dates/   календарні дати YYYY-MM-DD
     finmath/ XIRR
     web/     URL()/Asset()/IsHTMX, FieldErrors
@@ -66,6 +66,7 @@ static/                ЗГЕНЕРОВАНО (gitignore)
 | `make docker-build` / `make docker-up` | Docker |
 | `make backup-now` | ручний бекап у запущеному контейнері |
 | `make create-user USERNAME=x` | створити користувача в запущеному контейнері |
+| `make fetch-inzhur KIND=price\|dividend\|backfill` | зібрати ціну / дивіденд / історію дивідендів фондів Інжур у запущеному контейнері |
 
 Go-інструменти (`templ`, `templui`) підключені як `tool` у go.mod: `go tool templ ...`.
 
@@ -74,7 +75,7 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 - **Згенеровані файли не комітимо**: `*_templ.go` і `static/` у .gitignore. Перед `go build`/`go test` — `make generate assets` (у `make build`/`make test` уже є).
 - Модуль називається `finance`; `gofumpt` налаштований з `module-path: finance`.
 - **Посилання**: тільки через `web.URL(ctx, "/path")` (і в Go, і в templ) — для href, `hx-*`, `action`, редиректів. Статика — `web.Asset(ctx, "css/app.css")` (додає `?v=<hash>`, кешується назавжди). Застосунок працює під `APP_BASE_PATH` (`/finance` у проді, може бути порожнім).
-- **Гроші — INTEGER у копійках, ніколи не float.** Дати — ISO 8601 у UTC (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`), відображення в Europe/Kyiv. Архів/soft-delete — поле `status`.
+- **Гроші — INTEGER у копійках, ніколи не float.** Ціни сертифікатів фондів і дивіденди на сертифікат мають 4 знаки після коми — INTEGER у 1/10000 ₴ (`money.PriceE4`, колонки `*_e4`: 11,5866 ₴ → 115866; 1 коп. = 100). Дати — ISO 8601 у UTC (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`), відображення в Europe/Kyiv. Архів/soft-delete — поле `status`.
 - Таблиці SQLite — `STRICT`. Міграції: `internal/core/database/migrations/NNN_name.sql`, застосовуються при старті, кожна у своїй транзакції, облік у `schema_migrations`. Вже застосовану міграцію не редагуємо — тільки нова.
 - Real IP: при `TRUSTED_PROXY=true` береться **крайній правий** `X-Forwarded-For` (його додає наш тунель; ліві записи клієнт може підробити) і записується в `r.RemoteAddr`. Читати через `security.ClientIP(r)`.
 - Логи: `log/slog`, без паролів/токенів/query-рядків.
@@ -91,7 +92,7 @@ Go-інструменти (`templ`, `templui`) підключені як `tool` 
 ## Графіки
 
 - `ui.Chart(id, kind, ui.ChartData)` → `<div data-chart data-options>`; `web/ts/charts` ініціалізує, робить resize (ResizeObserver), dispose перед htmx-свопом і re-init після.
-- Дані готує Go (`ui.ChartData`, значення вже у гривнях для відображення). У TS жодних фінансових розрахунків.
+- Дані готує Go (`ui.ChartData`, значення вже у гривнях для відображення). У TS жодних фінансових розрахунків. Прапорці: `Stacked` (стовпці один на одному), `FitYAxis` (вісь не від нуля — ціна 11,5–11,7 ₴), `Step` (лінія сходинками — вкладені гроші стрибають).
 - ECharts винесено в lazy-чанк (`static/js/chunks/`), вантажиться лише коли на сторінці є `[data-chart]`. Тултіп — `renderMode: "richText"` (HTML-тултіп потребує inline `style`, CSP його блокує).
 
 ## Авторизація
@@ -127,9 +128,20 @@ Push/мерж у `main` → `.github/workflows/deploy.yml` на self-hosted runn
 - Режими: `payout` (щомісяця на картку), `capitalize` (до тіла), `end` (у кінці строку). Автопоповнення (сума + число місяця, з дати відкриття) генерується, не зберігається. Поповнення/зняття — `deposit_operations`; відкриття = перша операція. Дострокове закриття — `closed_at` + фактично отримана сума.
 - Нічого похідного не зберігається: статус, тіло, нараховано/податки/чистими до сьогодні й за весь строк, наступна виплата, XIRR — з `CalculateDeposit`. Видимість — як у ОВДП (`access.Viewer`).
 
+## Фонди Інжур (`internal/modules/funds`)
+
+- **Фонд — рядок у `funds`, не код:** код (`inzhur_reit`), назва (як у постах Telegram — за нею парсер відрізняє фонди), чи є дивіденди, день виплати (10), податок (1400 = 9% ПДФО + 5% ВЗ), URL сторінки й каналу. Сторінка — `/inzhur/<код без inzhur_>`.
+- **Користувач вводить лише поповнення** (`fund_deposits`: дата, сума, ціна купівлі на дату — з `fund_prices` або вручну, зберігається в рядку назавжди). Налаштування (`user_fund_settings`: авто-реінвест) і звірки з кабінетом (`fund_reconciliations`) — свої. **Кожен бачить і змінює лише свої рядки**: усі запити мають `owner_id = ?` (тест `TestFundDepositsArePrivate`). У режимі «група» картки й графіки — сума рушія по кожному члену групи (кожен зі своїми налаштуваннями), рядки поповнень — лише свої.
+- **Ціни й дивіденди спільні** (`fund_prices`, `fund_dividends`), `source` = `auto`/`manual`, `updated_by` — хто ввів. Ручне значення має пріоритет: збирач його не перезаписує.
+- **Рушій** (`calculator.go`, чиста функція): хронологічна симуляція до сьогодні. Сертифікати лише цілі, решта — кеш на рахунку (кеш спільний: наступна купівля використовує все). Дивіденд за місяць M — на сертифікати станом на останній будній день M (реєстр — останній робочий день місяця, FAQ Інжур), виплата 10-го наступного місяця або в найближчий будній день; валовий = сертифікати × ставка, вниз до копійки; податок 14% half up; чистий = валовий − податок (`net_per_cert` з посту лише перевіряє парсер). Авто-реінвест: купівля за ВЧА дня виплати (−0,25% до ціни купівлі, як у Інжур); якщо ВЧА того дня ще не збирали — за останньою відомою ціною з позначкою «приблизно». Звірка встановлює кількість (і кеш, якщо вказано), далі симуляція йде від неї. Оцінка — сертифікати × ВЧА + кеш (ціни продажу Інжур публічно не дає). Нічого з цього не зберігається.
+- **Збір** (`collector.go`): ціна — щодня о 10:15 і при старті, якщо сьогоднішньої немає; дивіденди — щодня з 10 по 25 число, поки немає дивіденду за минулий місяць; бекфіл — вручну. `SourceClient`: таймаут 15 с, свій User-Agent, 3 спроби з паузою (без повтору на 4xx), ліміт відповіді 5 МБ. robots.txt Інжур дозволяє `/offer/`, у t.me його немає. Кожен запуск — рядок `fetch_runs` (`ok`/`no_change`/`parse_error`/`http_error`/`suspicious`); помилка лише логується, сумнівне число не зберігається. Через щоденну ціну база змінюється щодня — щоденний бекап більше не пропускається.
+- **Сторінка фонду** (`inzhur_site.go`): Astro передає показники в props компонентів як JSON — парсимо `certificateNetAssetPrice` (ВЧА) та `initialInvestment` (ціна купівлі) з повною точністю; видимий текст округлений, його не використовуємо. Ціна, що змінилась більше ніж на 15% від попередньої, не зберігається (`suspicious`) — на сторінці фонду кнопка «Підтвердити» або ручне введення.
+- **Telegram** (`telegram_channel.go`): `t.me/s/<канал>`, пагінація `?before=<id>`. Бачені формати — у коментарі `ParseDividendPost` і фікстурах `testdata/` (стиснуті справжні сторінки); пост без позначки «до/після податків» — `parse_error`, вводиться вручну.
+- **Новий фонд Інжур** (MilTech, Energy — без дивідендів): нова міграція з `INSERT INTO funds(...)` (`has_dividends = 0`) і тест із фікстурою його сторінки (ті самі props?). Рушій, збір і сторінка працюють без змін; підвкладки фондів на `/inzhur` — коли фондів стане більше одного.
+
 ## Вкладки
 
-`/` — Огляд (усі класи активів разом), `/bonds` — ОВДП (`/bonds/{id}` — редагування/видалення покупки), `/deposits` — депозити (`/deposits/{id}` — виписка). Новий клас активів (REIT) = новий модуль (скопіювати структуру deposits) + `Register` у `core/server/server.go` + пункт у `layout.navigation` + блок в Огляді. Перемикач «Мій / група» повертає на сторінку з Referer (тільки шлях під нашим base).
+`/` — Огляд (усі класи активів разом), `/bonds` — ОВДП (`/bonds/{id}` — редагування/видалення покупки), `/deposits` — депозити (`/deposits/{id}` — виписка), `/inzhur` — фонди Інжур (`/inzhur/reit`; `/inzhur/reit/deposits/{id}` — редагування поповнення). Новий клас активів (REIT) = новий модуль (скопіювати структуру deposits) + `Register` у `core/server/server.go` + пункт у `layout.navigation` + блок в Огляді. Перемикач «Мій / група» повертає на сторінку з Referer (тільки шлях під нашим base).
 
 ## Бекапи
 

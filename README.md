@@ -1,6 +1,6 @@
 # finance
 
-Персональний трекер активів (ОВДП, акції, інше) для двох користувачів. Поки що — фундамент: авторизація, порожній дашборд, UI-кіт, Docker, бекапи. Інтерфейс українською, час — Europe/Kyiv.
+Персональний трекер активів для двох користувачів: ОВДП, банківські депозити, фонд Inzhur REIT. Інтерфейс українською, час — Europe/Kyiv.
 
 ## Стек
 
@@ -47,6 +47,14 @@ make dev            # http://localhost:7331/finance/ — live reload
 - Створити: `make create-user USERNAME=ім'я` (у контейнері; пароль вводиться без відображення). Локально: `go run ./cmd/server create-user --username ім'я`.
 - Пароль: 12–128 символів. Ім'я: 3–64 символи без пробілів (літери, цифри, `._-@+`, тобто email теж підходить), без урахування регістру.
 
+## Фонд Inzhur REIT
+
+Користувач вводить лише поповнення (дата + сума). Ціну сертифіката (ВЧА і ціну купівлі) застосунок щодня о 10:15 бере зі сторінки фонду [inzhur.reit/offer/inzhur-reit](https://www.inzhur.reit/offer/inzhur-reit), а дивіденд за місяць — з публічного каналу [t.me/s/InzhurREIT](https://t.me/s/InzhurREIT) (з 10 по 25 число, поки не знайдено). Тільки публічні сторінки, без логіна в кабінет. Кожен запуск записується в таблицю `fetch_runs`.
+
+- Зібрати зараз: `make fetch-inzhur KIND=price` (або `dividend`) у контейнері; локально `go run ./cmd/server fetch-inzhur --kind=price`.
+- Історія дивідендів до найранішого поповнення: `make fetch-inzhur KIND=backfill` (сторінки каналу з паузою 3 с). Пости до 2026 року не кажуть, сума до чи після податків, — такі місяці не зберігаються, їх вводять вручну на сторінці фонду.
+- Контейнеру потрібен вихідний доступ в інтернет (HTTPS до `www.inzhur.reit`, `t.me`). У `compose.yaml` мережа за замовчуванням (bridge) — він є; якщо колись обмежуватимете мережу, дозвольте ці два хости.
+
 ## Деплой
 
 **Автоматично:** кожен push / мерж PR у `main` → GitHub Actions (`.github/workflows/deploy.yml`) на self-hosted runner'і домашнього сервера: checkout → `docker compose build` → `docker compose up -d --wait` (чекає, поки healthcheck стане healthy) → прибирання старих образів. Вручну: вкладка Actions → Deploy → Run workflow.
@@ -68,6 +76,7 @@ make dev            # http://localhost:7331/finance/ — live reload
 ```sh
 docker exec -it finance-finance-1 /server create-user --username ім'я
 docker exec finance-finance-1 /server backup-now
+docker exec finance-finance-1 /server fetch-inzhur --kind=backfill
 ```
 
 ### Вручну (без CI)
@@ -124,4 +133,4 @@ docker compose start finance
 
 ## Ресурси
 
-Виміряно на `docker compose` (arm64): образ 27.6 МБ, RAM у простої ~3.5 МБ, після логінів ~7 МБ (пам'ять argon2id одразу повертається ОС). `app.js` — 0.3 КБ gzip; ECharts вантажиться окремим чанком (~197 КБ gzip) лише на сторінках із графіками; `app.css` — 9.4 КБ gzip.
+Виміряно на `docker compose` (arm64): образ 29.4 МБ (з модулем Інжур), RAM у простої ~3.5 МБ, після логінів ~7 МБ (пам'ять argon2id одразу повертається ОС). `app.js` — 0.3 КБ gzip; ECharts вантажиться окремим чанком (~197 КБ gzip) лише на сторінках із графіками; `app.css` — 9.4 КБ gzip.
