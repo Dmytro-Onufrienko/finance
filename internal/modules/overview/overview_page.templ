@@ -15,12 +15,12 @@ templ OverviewPageView(page OverviewPage) {
 		@ui.PageHeader("Огляд", page.subtitle(), nil)
 		<div class="space-y-8">
 			@ui.Grid(4) {
-				@ui.StatCard(ui.StatCardProps{Title: "Капітал у роботі", Value: page.capitalAtWork().FormatRounded(), Caption: "ОВДП + депозити", Icon: "wallet"})
-				@ui.StatCard(ui.StatCardProps{Title: "Отримано доходу", Value: page.incomeReceived().FormatRounded(), Tone: ui.ToneSuccess, Caption: "купони + чисті проценти", Icon: "banknote"})
+				@ui.StatCard(ui.StatCardProps{Title: "Капітал у роботі", Value: page.capitalAtWork().FormatRounded(), Caption: "ОВДП + депозити + фонди", Icon: "wallet"})
+				@ui.StatCard(ui.StatCardProps{Title: "Отримано доходу", Value: page.incomeReceived().FormatRounded(), Tone: ui.ToneSuccess, Caption: "купони + чисті проценти й дивіденди", Icon: "banknote"})
 				@ui.StatCard(ui.StatCardProps{Title: "Очікується доходу", Value: page.incomeAhead().FormatRounded(), Tone: ui.ToneAccent, Caption: "до кінця строків активних", Icon: "calendar-clock"})
 				@ui.StatCard(ui.StatCardProps{Title: "Податки сплачено", Value: page.InterestSoFar.Withheld().FormatRounded(), Tone: ui.ToneDanger, Caption: "ПДФО + військовий збір з депозитів", Icon: "landmark"})
 			}
-			@ui.Grid(2) {
+			@ui.Grid(3) {
 				@assetClassCard("/bonds", "landmark", "text-primary", "ОВДП", page.Bonds.Invested) {
 					{ strconv.Itoa(page.Bonds.PurchaseCount) } активних
 					if page.Bonds.HasYield {
@@ -32,6 +32,14 @@ templ OverviewPageView(page OverviewPage) {
 					{ strconv.Itoa(page.DepositCount) } активних
 					if page.NextDepositPay != nil {
 						· наступна виплата { dates.Format(page.NextDepositPay.Date) } → { page.NextDepositPay.Amount.Format() }
+					}
+				}
+				for _, fund := range page.Funds {
+					@assetClassCard(fund.Fund.Path(), "building-2", "text-violet", fund.Fund.Name, fund.Summary.Value) {
+						{ strconv.FormatInt(fund.Summary.Certificates, 10) } сертифікатів
+						if fund.Summary.Invested > 0 {
+							· прибуток { fund.Summary.Profit.FormatSigned() }
+						}
 					}
 				}
 			}

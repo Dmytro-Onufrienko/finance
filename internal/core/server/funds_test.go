@@ -54,6 +54,10 @@ func TestFundFlow(t *testing.T) {
 	_, body = get(t, c, srv.URL+"/inzhur/reit")
 	mustContain(t, body, "1\u00a0530\u00a0₴", ">131<", "7,78\u00a0₴", "11,62\u00a0₴", "вручну", "за ціною поповнення")
 
+	// The Overview counts the fund: its value is in the capital at work.
+	_, body = get(t, c, srv.URL+"/")
+	mustContain(t, body, "Inzhur REIT", `href="/inzhur/reit"`, "131 сертифікатів", "ОВДП + депозити + фонди")
+
 	// With a collected price of the day, the price field may stay empty.
 	srv.DB.Exec(`INSERT INTO fund_prices(fund_id, price_date, buy_price_e4, nav_e4, source) VALUES (1, '2026-08-10', 116300, 116000, 'auto')`)
 	resp, _ = post(t, c, srv.URL+"/inzhur/reit/deposits", url.Values{"date": {"2026-08-10"}, "amount": {"1000"}})

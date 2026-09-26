@@ -64,6 +64,33 @@ func (r *Repository) LoadFundData(ctx context.Context, fund Fund, viewer access.
 	return data, nil
 }
 
+// FundSummary is one fund's totals for the Overview.
+type FundSummary struct {
+	Fund    Fund
+	Summary Summary
+}
+
+// Summaries of every active fund in the viewer's scope (the Overview).
+func (r *Repository) Summaries(ctx context.Context, viewer access.Viewer, scope access.Scope, today string) ([]FundSummary, error) {
+	funds, err := r.ActiveFunds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]FundSummary, 0, len(funds))
+	for _, fund := range funds {
+		data, err := r.LoadFundData(ctx, fund, viewer, scope)
+		if err != nil {
+			return nil, err
+		}
+		calculations := make([]Calculation, 0, len(data.Members))
+		for _, member := range data.Members {
+			calculations = append(calculations, Calculate(data.Holdings[member.ID], today))
+		}
+		summaries = append(summaries, FundSummary{Fund: fund, Summary: Summarize(calculations, data.Dividends)})
+	}
+	return summaries, nil
+}
+
 // Summary is what the cards show: one holding, or the group's summed.
 type Summary struct {
 	Invested             money.Kopecks

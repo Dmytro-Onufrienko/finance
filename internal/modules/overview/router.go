@@ -9,11 +9,12 @@ import (
 	"finance/internal/modules/common/access"
 	"finance/internal/modules/common/app"
 	"finance/internal/modules/deposits"
+	"finance/internal/modules/funds"
 )
 
 // Register adds the dashboard (GET /).
 func Register(router chi.Router, deps app.Deps) {
-	bondRepository, depositRepository := bonds.NewRepository(deps.DB), deposits.NewRepository(deps.DB)
+	bondRepository, depositRepository, fundRepository := bonds.NewRepository(deps.DB), deposits.NewRepository(deps.DB), funds.NewRepository(deps.DB)
 	router.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		viewer, scope := access.ViewerFrom(ctx), access.ScopeFrom(ctx)
@@ -27,6 +28,11 @@ func Register(router chi.Router, deps app.Deps) {
 			deps.ServerError(w, r, err)
 			return
 		}
-		deps.Render(w, r, http.StatusOK, OverviewPageView(BuildOverviewPage(purchases, depositList, viewer, scope, deps.Now())))
+		fundSummaries, err := fundRepository.Summaries(ctx, viewer, scope, deps.Today())
+		if err != nil {
+			deps.ServerError(w, r, err)
+			return
+		}
+		deps.Render(w, r, http.StatusOK, OverviewPageView(BuildOverviewPage(purchases, depositList, fundSummaries, viewer, scope, deps.Now())))
 	})
 }

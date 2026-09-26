@@ -10,6 +10,7 @@ import (
 	"finance/internal/modules/common/money"
 	"finance/internal/modules/common/ui"
 	"finance/internal/modules/deposits"
+	"finance/internal/modules/funds"
 )
 
 // OverviewPage is everything the dashboard shows.
@@ -27,15 +28,17 @@ type OverviewPage struct {
 	InterestAhead    money.Kopecks            // active: net interest still to come
 	NextDepositPay   *deposits.StatementEntry // the soonest one
 
+	Funds []funds.FundSummary // Inzhur funds
+
 	IncomeChart *ui.ChartData
 }
 
 const chartMonths = 12
 
 // BuildOverviewPage sums up bonds and deposits and the income of the next months.
-func BuildOverviewPage(purchases []bonds.Purchase, depositList []deposits.Deposit, viewer access.Viewer, scope access.Scope, now time.Time) OverviewPage {
+func BuildOverviewPage(purchases []bonds.Purchase, depositList []deposits.Deposit, fundSummaries []funds.FundSummary, viewer access.Viewer, scope access.Scope, now time.Time) OverviewPage {
 	today := now.Format(dates.Layout)
-	page := OverviewPage{Scope: scope, GroupName: viewer.GroupName}
+	page := OverviewPage{Scope: scope, GroupName: viewer.GroupName, Funds: fundSummaries}
 	chart := ui.NewMonthlyChart(now, chartMonths, "Купони ОВДП", "Проценти депозитів", "Повернення тіла")
 	const coupons, interest, principal = 0, 1, 2
 
@@ -89,9 +92,20 @@ func BuildOverviewPage(purchases []bonds.Purchase, depositList []deposits.Deposi
 	return page
 }
 
-func (p OverviewPage) capitalAtWork() money.Kopecks { return p.Bonds.Invested + p.DepositPrincipal }
+func (p OverviewPage) capitalAtWork() money.Kopecks {
+	total := p.Bonds.Invested + p.DepositPrincipal
+	for _, fund := range p.Funds {
+		total += fund.Summary.Value
+	}
+	return total
+}
+
 func (p OverviewPage) incomeReceived() money.Kopecks {
-	return p.CouponsReceived + p.InterestSoFar.Net()
+	total := p.CouponsReceived + p.InterestSoFar.Net()
+	for _, fund := range p.Funds {
+		total += fund.Summary.DividendsNet
+	}
+	return total
 }
 func (p OverviewPage) incomeAhead() money.Kopecks { return p.CouponsAhead + p.InterestAhead }
 
