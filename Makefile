@@ -15,7 +15,7 @@ TW_ARCH := $(shell uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
 
 ESBUILD_FLAGS := web/ts/main.ts --bundle --splitting --format=esm --target=es2022 --outdir=static/js --entry-names=app --chunk-names=chunks/[name]-[hash]
 
-.PHONY: tools dev dev-templ dev-css dev-js generate assets css js gzip typecheck lint test build docker-build docker-up backup-now create-user clean
+.PHONY: tools dev dev-templ dev-css dev-js generate assets css js gzip typecheck lint test build docker-build docker-up backup-now create-user fetch-inzhur clean
 
 ## tools: download tailwind standalone + golangci-lint into ./bin, npm deps
 tools:
@@ -85,13 +85,17 @@ docker-build:
 docker-up:
 	docker compose up -d
 
-## backup-now / create-user run inside the running container (prod data)
+## backup-now / create-user / fetch-inzhur run inside the running container (prod data)
 backup-now:
 	docker compose exec finance /server backup-now
 
 create-user:
 	@test -n "$(USERNAME)" || (echo "usage: make create-user USERNAME=name" && exit 1)
 	docker compose exec finance /server create-user --username $(USERNAME)
+
+## fetch-inzhur KIND=price|dividend|backfill: collect Inzhur fund data now
+fetch-inzhur:
+	docker compose exec finance /server fetch-inzhur --kind=$(or $(KIND),price)
 
 clean:
 	rm -rf static bin/server

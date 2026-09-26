@@ -4,12 +4,14 @@
 //	server healthcheck   GET {base}/healthz on the local server; exit 0 if healthy
 //	server create-user --username NAME   create a user (password prompted, no echo)
 //	server backup-now    make a backup immediately (same rules as the daily one)
+//	server fetch-inzhur --kind=price|dividend|backfill   collect fund data now
 package main
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"flag"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -28,6 +30,7 @@ import (
 	"finance/internal/core/security"
 	"finance/internal/core/server"
 	"finance/internal/modules/bonds"
+	"finance/internal/modules/funds"
 )
 
 func main() {
@@ -57,8 +60,10 @@ func main() {
 		err = backupNow(cfg, log)
 	case "create-user":
 		err = createUser(cfg, os.Args[2:])
+	case "fetch-inzhur":
+		err = fetchInzhur(cfg, log, os.Args[2:])
 	default:
-		err = fmt.Errorf("unknown command %q (serve | healthcheck | create-user | backup-now)", cmd)
+		err = fmt.Errorf("unknown command %q (serve | healthcheck | create-user | backup-now | fetch-inzhur)", cmd)
 	}
 	if err != nil {
 		log.Error(cmd, "err", err)
@@ -106,6 +111,15 @@ func serve(cfg *config.Config, log *slog.Logger) error {
 	// ОВДП list and payment schedules from the NBU: at startup, then daily.
 	bondRepository := bonds.NewRepository(sqlDB)
 	go every(ctx, 24*time.Hour, func() { bonds.SyncFromNBU(ctx, bondRepository, log) })
+
+	// Inzhur fund prices and dividends: catch up at startup, then daily at 10:15.
+	fundCollector := funds.NewCollector(funds.NewRepository(sqlDB), log, cfg.Location)
+	go func() {
+		safely(log, "funds collector", func() { fundCollector.AtStartup(ctx) })
+		dailyAt(ctx, cfg.Location, 10, 15, func() {
+			safely(log, "funds collector", func() { fundCollector.Scheduled(ctx) })
+		})
+	}()
 
 	handler, err := server.New(server.Deps{Cfg: cfg, DB: sqlDB, Log: log, Static: static, Sessions: sessions})
 	if err != nil {
@@ -158,6 +172,54 @@ func backupNow(cfg *config.Config, log *slog.Logger) error {
 	}
 	_, err = newBackup(cfg, sqlDB, log).Run(ctx)
 	return err
+}
+
+// fetchInzhur: server fetch-inzhur --kind=price|dividend|backfill.
+func fetchInzhur(cfg *config.Config, log *slog.Logger, args []string) error {
+	flags := flag.NewFlagSet("fetch-inzhur", flag.ContinueOnError)
+	kind := flags.String("kind", "price", "price | dividend | backfill (dividend history back to the earliest deposit)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	sqlDB, err := database.Open(cfg.DBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sqlDB.Close() }()
+	if err := database.Migrate(ctx, sqlDB); err != nil {
+		return err
+	}
+	return funds.NewCollector(funds.NewRepository(sqlDB), log, cfg.Location).Run(ctx, *kind)
+}
+
+// dailyAt runs fn every day at hour:minute (in location) until ctx is done.
+func dailyAt(ctx context.Context, location *time.Location, hour, minute int, fn func()) {
+	for {
+		now := time.Now().In(location)
+		next := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, location)
+		if !next.After(now) {
+			next = next.AddDate(0, 0, 1)
+		}
+		timer := time.NewTimer(time.Until(next))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		fn()
+	}
+}
+
+// safely keeps a background job's panic from taking the server down.
+func safely(log *slog.Logger, job string, fn func()) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Error(job+" panicked", "panic", recovered)
+		}
+	}()
+	fn()
 }
 
 // every runs fn now and then every interval until ctx is done.
